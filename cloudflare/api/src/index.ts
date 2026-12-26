@@ -520,6 +520,8 @@ app.post('/api/v1/storage/images', async (c) => {
 });
 
 app.get('/api/v1/storage/images/*', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
   const key = c.req.path.replace('/api/v1/storage/images/', '');
   if (!key || key.split('/').some((part) => part === '..' || part === '.')) return jsonError(c, 400, 'Invalid image key.');
   try {
