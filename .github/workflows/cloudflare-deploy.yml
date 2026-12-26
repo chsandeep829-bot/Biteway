@@ -5,7 +5,7 @@ on:
     branches: [main, cloudflare-d1-r2-migration]
     paths:
       - "cloudflare/**"
-      - "apps/customer-web/**"
+      - "apps/**"
       - ".github/workflows/cloudflare-deploy.yml"
   workflow_dispatch:
 
@@ -87,23 +87,27 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler deploy
 
-  deploy-customer-web:
-    name: Build and deploy customer website
+  deploy-websites:
+    name: Build and deploy ${{ matrix.app }} website
     runs-on: ubuntu-latest
     needs: deploy-api
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer-web, restaurant-web, delivery-web, admin-web]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install customer web dependencies
-        working-directory: apps/customer-web
+      - name: Install website dependencies
+        working-directory: apps/${{ matrix.app }}
         run: npm install --no-audit --no-fund
       - name: Build for Cloudflare Workers
-        working-directory: apps/customer-web
+        working-directory: apps/${{ matrix.app }}
         run: npx opennextjs-cloudflare build
-      - name: Deploy customer website
-        working-directory: apps/customer-web
+      - name: Deploy website
+        working-directory: apps/${{ matrix.app }}
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
