@@ -111,7 +111,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()async{try{await authenticate(register:register,emailValue:e.text.trim(),password:p.text);if(ctx.mounted)Navigator.pop(ctx);}catch(err){setState(()=>notice=err.toString());}},child:const Text('Continue'))])));
   }
   void showCheckout() {
-    showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>Padding(padding:EdgeInsets.fromLTRB(20,20,20,MediaQuery.of(ctx).viewInsets.bottom+20),child:SingleChildScrollView(child:Column(crossAxisSize:CrossAxisAlignment.start,children:[
+    showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>Padding(padding:EdgeInsets.fromLTRB(20,20,20,MediaQuery.of(ctx).viewInsets.bottom+20),child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Cart · ₹${(subtotal/100).toStringAsFixed(2)}',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
       for(final e in cart.entries) ListTile(title:Text(e.value['item']['name']),subtitle:Text('Qty: ${e.value['quantity']}')),
       const Divider(),const Text('Delivery address',style:TextStyle(fontWeight:FontWeight.bold)),
