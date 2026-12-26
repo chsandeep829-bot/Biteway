@@ -1,23 +1,23 @@
 # Biteway Cloudflare infrastructure
 
-Biteway's target production infrastructure is Cloudflare Workers + D1 + R2.
+Biteway's target production infrastructure is Cloudflare Workers + D1 + Backblaze B2.
 
 - `cloudflare/api`: Hono API Worker.
 - D1: relational marketplace data (users, restaurants, locations, menus, addresses, orders and order items).
-- R2: restaurant and food image objects. Uploads are authenticated and limited to image types and 10 MB.
+- Backblaze B2: restaurant and food image objects through its S3-compatible API. Uploads are authenticated and limited to image types and 10 MB; the B2 bucket remains private and the Worker signs requests.
 - Firebase Authentication remains the identity provider. The Worker verifies Firebase ID tokens with Google's Secure Token signing keys.
 - Sendvanta remains the transactional email delivery service. Its API key is a Worker secret, never a browser variable.
 
 ## First deployment
 
-The GitHub Actions workflow creates the D1 database and R2 bucket if missing, applies D1 migrations, sets Worker secrets, and deploys the API. Required GitHub repository secrets:
+The GitHub Actions workflow creates the D1 database if missing, applies D1 migrations, configures Firebase, Sendvanta and Backblaze B2 Worker secrets, and deploys the API. Required GitHub repository secrets:
 
 - `CLOUDFLARE_ACCOUNT_ID`
-- `CLOUDFLARE_API_TOKEN` (API Token with Workers Scripts:Edit, D1:Edit, R2 Storage:Edit and required account read permissions)
+- `CLOUDFLARE_API_TOKEN` (API Token with Workers Scripts:Edit, D1:Edit and required account read permissions)
 - `SENDVANTA_API_KEY`
-- `FIREBASE_WEB_API_KEY` (Firebase Web API key; it is not a service-account private key)
+- `FIREBASE_WEB_API_KEY` (Firebase Web API key; it is not a service-account private key)\n- `B2_ENDPOINT` (for example, `https://s3.us-west-004.backblazeb2.com`; use your bucket's actual endpoint)\n- `B2_REGION` (for example, `us-west-004`; use your bucket's actual region)\n- `B2_BUCKET` (your private bucket name)\n- `B2_KEY_ID` (Backblaze application key ID)\n- `B2_APPLICATION_KEY` (Backblaze application key secret)
 
-Before the first deployment, enable **R2** for the Cloudflare account in the Cloudflare Dashboard. The R2 API currently reports that R2 must be enabled in the dashboard; the deployment workflow will then create the `biteway-media` bucket in the APAC region. The D1 database `biteway` is already present in the account. Its primary region was not included in the account's list response; the workflow requests APAC for any new database it creates.
+Create a **private** Backblaze B2 bucket and an application key restricted to that bucket with read/write access. Copy the S3 endpoint and region shown by Backblaze. The Worker uses the S3-compatible API and signs requests with `aws4fetch`; the credentials are deployed as Worker secrets and are never exposed to the browser. Cloudflare R2 is not required. The D1 database `biteway` is already present in the account; the workflow requests APAC for any new database it creates.
 
 The Worker uses `FIREBASE_PROJECT_ID` from `wrangler.toml`. Do not put Firebase service-account JSON in the Worker: this Worker validates Firebase JWTs directly.
 
