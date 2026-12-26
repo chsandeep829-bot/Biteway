@@ -4,7 +4,7 @@ compatibility_date = "2026-12-26"
 
 [vars]
 FIREBASE_PROJECT_ID = "sandeep-auth-517912"
-CORS_ORIGINS = "http://localhost:3001"
+CORS_ORIGINS = "*"
 
 [[d1_databases]]
 binding = "BITEWAY_DB"
