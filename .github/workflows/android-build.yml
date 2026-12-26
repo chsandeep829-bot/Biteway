@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "apps/customer-android/**"
+      - "apps/restaurant-android/**"
       - "apps/delivery-android/**"
+      - "apps/admin-android/**"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
@@ -18,7 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [customer-android, delivery-android]
+        app:
+          - {name: customer-android, label: 'Biteway Customer'}
+          - {name: restaurant-android, label: 'Biteway Restaurant'}
+          - {name: delivery-android, label: 'Biteway Delivery'}
+          - {name: admin-android, label: 'Biteway Admin'}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -26,10 +32,11 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android platform project
-        working-directory: apps/${{ matrix.app }}
+        working-directory: apps/${{ matrix.app.name }}
         run: |
           flutter create --platforms android --org com.biteway .
           rm -rf test
+          sed -i 's/android:label="[^"]*"/android:label="${{ matrix.app.label }}"/' android/app/src/main/AndroidManifest.xml
       - name: Install Flutter dependencies
         working-directory: apps/${{ matrix.app }}
         run: flutter pub get
@@ -41,7 +48,7 @@ jobs:
         run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: biteway-${{ matrix.app }}-release-apk
-          path: apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk
+          name: biteway-${{ matrix.app.name }}-release-apk
+          path: apps/${{ matrix.app.name }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
