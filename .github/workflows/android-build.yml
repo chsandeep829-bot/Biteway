@@ -27,7 +27,9 @@ jobs:
           cache: true
       - name: Generate Android platform project
         working-directory: apps/${{ matrix.app }}
-        run: flutter create --platforms android --org com.biteway .
+        run: |
+          flutter create --platforms android --org com.biteway .
+          rm -rf test
       - name: Install Flutter dependencies
         working-directory: apps/${{ matrix.app }}
         run: flutter pub get
