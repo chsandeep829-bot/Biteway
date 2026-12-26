@@ -257,6 +257,206 @@ app.get('/api/v1/restaurants/:id/menu', async (c) => {
   });
 });
 
+
+async function getAppUser(c: any) {
+  const claims = await requireFirebase(c);
+  if (!claims) return { error: jsonError(c, 401, 'Sign in with a valid Firebase account first.') };
+  try {
+    const user = await syncUser(c.env.BITEWAY_DB, claims);
+    return { claims, user };
+  } catch {
+    return { error: jsonError(c, 403, 'Your Biteway account is not available.') };
+  }
+}
+
+function cleanText(value: unknown, maxLength: number) {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function normalizeIndianPhone(value: unknown) {
+  const raw = cleanText(value, 24).replace(/[\s()-]/g, '');
+  if (/^[6-9]\d{9}$/.test(raw)) return '+91' + raw;
+  return /^\+[1-9]\d{7,14}$/.test(raw) ? raw : '';
+}
+
+app.get('/api/v1/addresses', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  const result = await c.env.BITEWAY_DB.prepare(
+    'SELECT id, label, recipient_name AS recipientName, phone_e164 AS phone, address_line AS addressLine, locality, city, state, postal_code AS postalCode, is_default AS isDefault, created_at AS createdAt FROM customer_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC',
+  ).bind(auth.user.id).all<any>();
+  return c.json({ items: (result.results || []).map((row: any) => ({ ...row, isDefault: Boolean(row.isDefault) })) });
+});
+
+app.post('/api/v1/addresses', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  let body: Record<string, unknown>;
+  try { body = await c.req.json<Record<string, unknown>>(); }
+  catch { return jsonError(c, 400, 'A valid JSON address is required.'); }
+
+  const recipientName = cleanText(body.recipientName, 120);
+  const phone = normalizeIndianPhone(body.phone);
+  const addressLine = cleanText(body.addressLine, 300);
+  const locality = cleanText(body.locality, 120);
+  const city = cleanText(body.city, 100);
+  const state = cleanText(body.state, 100);
+  const postalCode = cleanText(body.postalCode, 6);
+  const label = cleanText(body.label, 40) || 'Home';
+  if (!recipientName || !phone || !addressLine || !city || !state || !/^\d{6}$/.test(postalCode)) {
+    return jsonError(c, 400, 'Provide recipient name, valid phone, address, city, state and a 6-digit Indian PIN code.');
+  }
+
+  const existing = await c.env.BITEWAY_DB.prepare(
+    'SELECT COUNT(*) AS count FROM customer_addresses WHERE user_id = ?',
+  ).bind(auth.user.id).first<any>();
+  const isDefault = body.isDefault === true || Number(existing?.count || 0) === 0;
+  const id = crypto.randomUUID();
+  const db = c.env.BITEWAY_DB;
+  const statements = [];
+  if (isDefault) statements.push(db.prepare('UPDATE customer_addresses SET is_default = 0 WHERE user_id = ?').bind(auth.user.id));
+  statements.push(db.prepare(
+    'INSERT INTO customer_addresses (id, user_id, label, recipient_name, phone_e164, address_line, locality, city, state, postal_code, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, auth.user.id, label, recipientName, phone, addressLine, locality || null, city, state, postalCode, isDefault ? 1 : 0));
+  await db.batch(statements);
+  return c.json({ id, label, recipientName, phone, addressLine, locality, city, state, postalCode, isDefault }, 201);
+});
+
+app.delete('/api/v1/addresses/:id', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  const result = await c.env.BITEWAY_DB.prepare(
+    'DELETE FROM customer_addresses WHERE id = ? AND user_id = ?',
+  ).bind(c.req.param('id'), auth.user.id).run();
+  if (!result.meta.changes) return jsonError(c, 404, 'Address not found.');
+  return c.json({ deleted: true });
+});
+
+app.post('/api/v1/orders', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  let body: Record<string, unknown>;
+  try { body = await c.req.json<Record<string, unknown>>(); }
+  catch { return jsonError(c, 400, 'A valid JSON order is required.'); }
+
+  const addressId = cleanText(body.addressId, 128);
+  const paymentMethod = cleanText(body.paymentMethod, 32).toLowerCase() || 'cash_on_delivery';
+  const customerNote = cleanText(body.customerNote, 500);
+  if (!addressId) return jsonError(c, 400, 'Choose a delivery address.');
+  if (paymentMethod !== 'cash_on_delivery') return jsonError(c, 400, 'Only cash on delivery is available at this stage.');
+  if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) {
+    return jsonError(c, 400, 'Add between 1 and 30 menu items.');
+  }
+
+  const quantities = new Map<string, number>();
+  for (const item of body.items) {
+    if (!item || typeof item !== 'object') return jsonError(c, 400, 'Invalid order item.');
+    const row = item as Record<string, unknown>;
+    const menuItemId = cleanText(row.menuItemId, 128);
+    const quantity = Number(row.quantity);
+    if (!menuItemId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || quantities.has(menuItemId)) {
+      return jsonError(c, 400, 'Each menu item must have a unique ID and quantity from 1 to 20.');
+    }
+    quantities.set(menuItemId, quantity);
+  }
+
+  const address = await c.env.BITEWAY_DB.prepare(
+    'SELECT id FROM customer_addresses WHERE id = ? AND user_id = ?',
+  ).bind(addressId, auth.user.id).first<any>();
+  if (!address) return jsonError(c, 404, 'Delivery address not found.');
+
+  const ids = [...quantities.keys()];
+  const placeholders = ids.map(() => '?').join(',');
+  const menuResult = await c.env.BITEWAY_DB.prepare(
+    'SELECT id, restaurant_id, name, price_paise, is_available FROM menu_items WHERE id IN (' + placeholders + ')',
+  ).bind(...ids).all<any>();
+  const menuItems = menuResult.results || [];
+  if (menuItems.length !== ids.length) return jsonError(c, 400, 'One or more menu items are no longer available.');
+  if (menuItems.some((item: any) => !item.is_available)) return jsonError(c, 409, 'One or more menu items are currently unavailable.');
+  const restaurantIds = new Set(menuItems.map((item: any) => item.restaurant_id));
+  if (restaurantIds.size !== 1) return jsonError(c, 400, 'An order can contain items from only one restaurant.');
+
+  const restaurantId = String(menuItems[0].restaurant_id);
+  const restaurant = await c.env.BITEWAY_DB.prepare(
+    "SELECT id FROM restaurants WHERE id = ? AND status = 'approved'",
+  ).bind(restaurantId).first<any>();
+  if (!restaurant) return jsonError(c, 409, 'This restaurant is not accepting orders.');
+
+  let subtotal = 0;
+  const lines = menuItems.map((item: any) => {
+    const unitPrice = Number(item.price_paise);
+    const quantity = quantities.get(String(item.id)) || 0;
+    const lineTotal = unitPrice * quantity;
+    if (!Number.isSafeInteger(unitPrice) || unitPrice < 0 || !Number.isSafeInteger(lineTotal)) throw new Error('Invalid menu price.');
+    subtotal += lineTotal;
+    return { id: crypto.randomUUID(), menuItemId: String(item.id), name: String(item.name), unitPrice, quantity, lineTotal };
+  });
+  if (!Number.isSafeInteger(subtotal) || subtotal <= 0) return jsonError(c, 400, 'Order total is invalid.');
+
+  const orderId = crypto.randomUUID();
+  const orderNumber = 100000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000000);
+  const db = c.env.BITEWAY_DB;
+  const statements = [
+    db.prepare(
+      "INSERT INTO orders (id, order_number, customer_id, restaurant_id, delivery_address_id, status, currency, subtotal_paise, delivery_fee_paise, tax_paise, discount_paise, total_paise, payment_status, customer_note) VALUES (?, ?, ?, ?, ?, 'placed', 'INR', ?, 0, 0, 0, ?, 'pending', ?)",
+    ).bind(orderId, orderNumber, auth.user.id, restaurantId, addressId, subtotal, subtotal, customerNote || null),
+    ...lines.map((line) => db.prepare(
+      'INSERT INTO order_items (id, order_id, menu_item_id, item_name_snapshot, unit_price_paise, quantity, line_total_paise) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).bind(line.id, orderId, line.menuItemId, line.name, line.unitPrice, line.quantity, line.lineTotal)),
+  ];
+  try {
+    await db.batch(statements);
+  } catch (error) {
+    console.error('Order creation failed:', error instanceof Error ? error.message : 'unknown');
+    return jsonError(c, 409, 'The order could not be placed. Please refresh the menu and try again.');
+  }
+
+  return c.json({
+    accepted: true,
+    order: {
+      id: orderId, orderNumber, restaurantId, status: 'placed',
+      paymentMethod: 'cash_on_delivery', paymentStatus: 'pending', currency: 'INR',
+      subtotalPaise: subtotal, deliveryFeePaise: 0, taxPaise: 0, totalPaise: subtotal,
+      items: lines.map((line) => ({
+        id: line.id, menuItemId: line.menuItemId, name: line.name,
+        unitPricePaise: line.unitPrice, quantity: line.quantity, lineTotalPaise: line.lineTotal,
+      })),
+    },
+  }, 201);
+});
+
+app.get('/api/v1/orders', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  const result = await c.env.BITEWAY_DB.prepare(
+    'SELECT o.id, o.order_number AS orderNumber, o.restaurant_id AS restaurantId, r.name AS restaurantName, o.status, o.payment_status AS paymentStatus, o.currency, o.total_paise AS totalPaise, o.created_at AS createdAt FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.customer_id = ? ORDER BY o.created_at DESC LIMIT 50',
+  ).bind(auth.user.id).all<any>();
+  return c.json({ items: result.results || [] });
+});
+
+app.get('/api/v1/orders/:id', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  const order = await c.env.BITEWAY_DB.prepare(
+    'SELECT o.id, o.order_number AS orderNumber, o.restaurant_id AS restaurantId, r.name AS restaurantName, o.status, o.payment_status AS paymentStatus, o.currency, o.subtotal_paise AS subtotalPaise, o.delivery_fee_paise AS deliveryFeePaise, o.tax_paise AS taxPaise, o.total_paise AS totalPaise, o.customer_note AS customerNote, o.created_at AS createdAt FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.id = ? AND o.customer_id = ?',
+  ).bind(c.req.param('id'), auth.user.id).first<any>();
+  if (!order) return jsonError(c, 404, 'Order not found.');
+  const items = await c.env.BITEWAY_DB.prepare(
+    'SELECT item_name_snapshot AS name, unit_price_paise AS unitPricePaise, quantity, line_total_paise AS lineTotalPaise FROM order_items WHERE order_id = ?',
+  ).bind(order.id).all<any>();
+  return c.json({ order: { ...order, items: items.results || [] } });
+});
+
+app.post('/api/v1/orders/:id/cancel', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  const result = await c.env.BITEWAY_DB.prepare(
+    "UPDATE orders SET status = 'cancelled', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND customer_id = ? AND status = 'placed' AND payment_status = 'pending'",
+  ).bind(c.req.param('id'), auth.user.id).run();
+  if (!result.meta.changes) return jsonError(c, 409, 'This order can no longer be cancelled online. Contact the restaurant for help.');
+  return c.json({ cancelled: true });
+});
+
 function b2Client(env: Bindings) {
   if (!env.B2_ENDPOINT || !env.B2_REGION || !env.B2_BUCKET || !env.B2_KEY_ID || !env.B2_APPLICATION_KEY) {
     throw new Error('Backblaze B2 storage is not configured.');
