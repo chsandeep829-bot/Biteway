@@ -11,6 +11,7 @@ const categories=['Biryani','Pizza','Burgers','South Indian','Desserts','Healthy
 const field={width:'100%',padding:12,borderRadius:10,border:'1px solid #393939',background:'#151515',color:'#fff',margin:'5px 0 12px'};
 const btn={padding:'11px 16px',borderRadius:10,border:0,background:'#ff6b35',color:'#151515',fontWeight:800,cursor:'pointer' as const};
 export default function HomePage(){
+ const [cartRestaurantId,setCartRestaurantId]=useState('');
  const [query,setQuery]=useState(''),[location,setLocation]=useState(''),[restaurants,setRestaurants]=useState<Restaurant[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[selected,setSelected]=useState<Restaurant|null>(null),[menu,setMenu]=useState<any[]>([]),[cart,setCart]=useState<Record<string,{item:MenuItem;quantity:number}>>({});
  const [user,setUser]=useState<User|null>(null),[token,setToken]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[authMode,setAuthMode]=useState<'login'|'register'>('login'),[showAuth,setShowAuth]=useState(false),[notice,setNotice]=useState('');
  const [addresses,setAddresses]=useState<any[]>([]),[addressId,setAddressId]=useState(''),[address,setAddress]=useState({recipientName:'',phone:'',addressLine:'',locality:'',city:'',state:'Andhra Pradesh',postalCode:'',label:'Home'}),[orders,setOrders]=useState<any[]>([]);
