@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { RestaurantsModule } from './restaurants/restaurants.module';
 
@@ -19,6 +20,7 @@ import { RestaurantsModule } from './restaurants/restaurants.module';
         autoLoadEntities: true, synchronize: false, retryAttempts: 5, retryDelay: 3000,
       }),
     }),
+    AuthModule,
     HealthModule,
     RestaurantsModule,
   ],
