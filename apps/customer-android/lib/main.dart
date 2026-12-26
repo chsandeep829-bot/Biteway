@@ -25,7 +25,7 @@ class CustomerHomePage extends StatefulWidget {
 
 class _CustomerHomePageState extends State<CustomerHomePage> {
   static const api = 'https://customer.s-d.us.ci/api/v1';
-  static const firebaseKey = 'AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU';
+  static const firebaseKey = 'AIzaSyCtkO64XulVwFHZpJvhFV2j3yl-mvufkU';
   static const storage = FlutterSecureStorage();
   String? token, email, selectedRestaurant;
   String notice = '';
@@ -64,8 +64,9 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
   Future<void> authenticate({required bool register, required String emailValue, required String password}) async {
     final endpoint=register?'accounts:signUp':'accounts:signInWithPassword';
-    final r=await http.post(Uri.parse('https://identitytoolkit.googleapis.com/v1/$endpoint?key=$firebaseKey'),
-      headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailValue,'password':password,'returnSecureToken':true}));
+    final uri = Uri.https('identitytoolkit.googleapis.com', '/v1/$endpoint', {'key': firebaseKey.trim()});
+    final r=await http.post(uri,
+      headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailValue,'password':password,'returnSecureToken':true})).timeout(const Duration(seconds:25));
     final d=jsonDecode(r.body) as Map<String,dynamic>;
     if(r.statusCode!=200)throw Exception(d['error']?['message']??'Firebase sign-in failed');
     token=d['idToken']; email=emailValue; await storage.write(key:'biteway_id_token',value:token);
@@ -103,10 +104,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     cart.clear();orders=[d['order'],...orders];setState(()=>notice='Order #${d['order']['orderNumber']} placed successfully.');
   }
   void showAuth() {
-    final e=TextEditingController(),p=TextEditingController();bool register=false;
-    showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:Text(register?'Create account':'Sign in'),content:Column(mainAxisSize:MainAxisSize.min,children:[
-      TextField(controller:e,decoration:const InputDecoration(labelText:'Email')),
-      TextField(controller:p,obscureText:true,decoration:const InputDecoration(labelText:'Password')),
+    final e=TextEditingController(),p=TextEditingController();bool register=false,showPassword=false;
+    showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:Text(register?'Create your Biteway account':'Welcome back'),content:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextField(controller:e,keyboardType:TextInputType.emailAddress,autofillHints:const [AutofillHints.email],decoration:const InputDecoration(labelText:'Email address',prefixIcon:Icon(Icons.email_outlined),border:OutlineInputBorder())),
+      const SizedBox(height:10),TextField(controller:p,autofillHints:const [AutofillHints.password],obscureText:!showPassword,decoration:InputDecoration(labelText:'Password',prefixIcon:const Icon(Icons.lock_outline),border:const OutlineInputBorder(),suffixIcon:IconButton(onPressed:()=>refresh(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)))),
       TextButton(onPressed:()=>refresh(()=>register=!register),child:Text(register?'Already registered? Sign in':'Create account')),
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()async{try{await authenticate(register:register,emailValue:e.text.trim(),password:p.text);if(ctx.mounted)Navigator.pop(ctx);}catch(err){setState(()=>notice=err.toString());}},child:const Text('Continue'))])));
   }
