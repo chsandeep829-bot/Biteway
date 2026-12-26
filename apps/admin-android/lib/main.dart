@@ -10,7 +10,38 @@ Future<void> main() async {
   await Firebase.initializeApp();
   runApp(const App());
 }
-class App extends StatelessWidget{const App({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Admin',theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101426),useMaterial3:true).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF7185FF),brightness:Brightness.dark)),home:const Home());}
+class App extends StatelessWidget{const App({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Admin',theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101426),useMaterial3:true,splashFactory:InkRipple.splashFactory,splashColor:Color(0xFF7185FF).withOpacity(.24),highlightColor:Color(0xFF7185FF).withOpacity(.10)).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF7185FF),brightness:Brightness.dark)),home:const Home());}
+
+class PremiumHero extends StatelessWidget {
+  final Color accent;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  const PremiumHero({super.key,required this.accent,required this.icon,required this.title,required this.subtitle});
+  @override Widget build(BuildContext context)=>Container(
+    height:154, margin:const EdgeInsets.only(bottom:18),
+    decoration:BoxDecoration(
+      borderRadius:BorderRadius.circular(26),
+      gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent.withOpacity(.30),const Color(0xFF202735),const Color(0xFF151B27)]),
+      border:Border.all(color:accent.withOpacity(.35)),
+      boxShadow:[BoxShadow(color:accent.withOpacity(.16),blurRadius:26,offset:const Offset(0,12)),const BoxShadow(color:Colors.black38,blurRadius:12,offset:Offset(0,8))],
+    ),
+    child:Stack(children:[
+      Positioned(right:-18,top:-28,child:Container(width:138,height:138,decoration:BoxDecoration(shape:BoxShape.circle,color:accent.withOpacity(.10),boxShadow:[BoxShadow(color:accent.withOpacity(.12),blurRadius:28,spreadRadius:8)]))),
+      Positioned(right:20,top:20,child:Icon(Icons.circle,size:13,color:accent.withOpacity(.35))),
+      Positioned(right:54,bottom:18,child:Icon(Icons.circle,size:8,color:Colors.white.withOpacity(.30))),
+      Padding(padding:const EdgeInsets.all(20),child:Row(children:[
+        Container(width:92,height:104,decoration:BoxDecoration(borderRadius:BorderRadius.circular(24),gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,accent.withOpacity(.55)]),boxShadow:[BoxShadow(color:accent.withOpacity(.42),blurRadius:20,offset:const Offset(0,10)),const BoxShadow(color:Colors.black45,blurRadius:8,offset:Offset(0,7))],border:Border.all(color:Colors.white.withOpacity(.28))),
+          child:Stack(alignment:Alignment.center,children:[Positioned(top:12,right:12,child:Icon(Icons.auto_awesome,size:15,color:Colors.white.withOpacity(.8))),Icon(icon,size:54,color:Colors.white),Positioned(bottom:8,child:Container(width:40,height:4,decoration:BoxDecoration(color:Colors.white.withOpacity(.35),borderRadius:BorderRadius.circular(8))))])),
+        const SizedBox(width:18),Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(title,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w900,height:1.12)),
+          const SizedBox(height:7),Text(subtitle,style:TextStyle(fontSize:12,color:Colors.white.withOpacity(.72),height:1.25))
+        ]))
+      ]))
+    ])
+  );
+}
+
 class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_HomeState();}
 class _HomeState extends State<Home>{
  static const base='https://admin.s-d.us.ci/api/v1/ops',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yl-mvufkU',store=FlutterSecureStorage();
@@ -40,7 +71,7 @@ class _HomeState extends State<Home>{
  Future<void> act(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();message='Updated.';}catch(e){message=e.toString();}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:7),child:TextField(controller:c,keyboardType:secret?TextInputType.text:TextInputType.emailAddress,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.username],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.admin_panel_settings_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(16),children:[const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(16),children:[const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.space_dashboard_rounded,title:'Biteway command centre.',subtitle:'A clear view of every operation.'),const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
  if(token==null)...[Card(color:const Color(0xFF202941),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.space_dashboard_rounded,size:68,color:Color(0xFF7185FF)),const SizedBox(height:14),const Text('Welcome back, Admin',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in to manage Biteway operations.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),field('Admin email',email),field('Password',password,secret:true),FilledButton(onPressed:busy?null:()=>act(login),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>act(loginWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google'))])))]
  else...[
  Wrap(children:overview.entries.map((e)=>Chip(label:Text('${e.key}: ${e.value}'))).toList()),
