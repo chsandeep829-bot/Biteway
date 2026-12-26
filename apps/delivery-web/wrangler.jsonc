@@ -1,0 +1,9 @@
+{
+  "name": "biteway-delivery-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "routes": [{ "pattern": "delivery.s-d.us.ci", "custom_domain": true }],
+  "observability": { "enabled": true }
+}
