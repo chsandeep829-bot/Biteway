@@ -51,7 +51,7 @@ export class AuthService {
     const rows = await this.db.query(
       `INSERT INTO users (firebase_uid, email, full_name, role, status)
        VALUES ($1, $2, $3, 'customer', 'active')
-       ON CONFLICT (firebase_uid) DO UPDATE
+       ON CONFLICT (firebase_uid) WHERE firebase_uid IS NOT NULL DO UPDATE
        SET email = EXCLUDED.email,
            full_name = COALESCE(EXCLUDED.full_name, users.full_name),
            updated_at = now()
