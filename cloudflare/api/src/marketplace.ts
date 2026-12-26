@@ -248,4 +248,27 @@ ops.get('/orders/:orderId/events', async (c) => {
   const r=await c.env.BITEWAY_DB.prepare('SELECT event_type AS type,note,created_at AS createdAt FROM order_events WHERE order_id=? ORDER BY created_at').bind(orderId).all();
   return c.json({items:r.results||[]});
 });
+
+ops.get('/admin/zones', async (c) => {
+  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  const r=await c.env.BITEWAY_DB.prepare('SELECT id,city,state,postal_code AS postalCode,is_active AS isActive FROM service_zones ORDER BY state,city,postal_code').all();
+  return c.json({items:(r.results||[]).map((x:any)=>({...x,isActive:Boolean(x.isActive)}))});
+});
+ops.post('/admin/zones', async (c) => {
+  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
+  const city=str(b.city,100),state=str(b.state,100),pin=str(b.postalCode,6);
+  if(!city||!state||!/^\\d{6}$/.test(pin)) return fail(c,400,'City, state and 6-digit PIN are required.');
+  const id=crypto.randomUUID();
+  try{await c.env.BITEWAY_DB.prepare('INSERT INTO service_zones (id,city,state,postal_code,is_active) VALUES (?,?,?,?,1)').bind(id,city,state,pin).run();}
+  catch{return fail(c,409,'This city and PIN code are already configured.');}
+  return c.json({id,city,state,postalCode:pin,isActive:true},201);
+});
+ops.delete('/admin/zones/:id', async (c) => {
+  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  const r=await c.env.BITEWAY_DB.prepare('DELETE FROM service_zones WHERE id=?').bind(c.req.param('id')).run();
+  if(!r.meta.changes) return fail(c,404,'Service zone not found.');
+  return c.json({deleted:true});
+});
+
 export default ops;
