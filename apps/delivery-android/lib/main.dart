@@ -1,9 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
-void main()=>runApp(const BitewayDeliveryApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const BitewayDeliveryApp());
+}
 class BitewayDeliveryApp extends StatelessWidget{
  const BitewayDeliveryApp({super.key});
  @override Widget build(BuildContext context)=>MaterialApp(title:'Biteway Delivery',debugShowCheckedModeBanner:false,
