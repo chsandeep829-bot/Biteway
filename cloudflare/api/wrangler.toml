@@ -1,0 +1,18 @@
+name = "biteway-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+
+[vars]
+FIREBASE_PROJECT_ID = "sandeep-auth-517912"
+FIREBASE_WEB_API_KEY = "AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU"
+CORS_ORIGINS = "*"
+
+[[d1_databases]]
+binding = "BITEWAY_DB"
+database_name = "biteway"
+database_id = "91037e5f-7f53-4df5-9c91-964281395110"
+migrations_dir = "migrations"
+
+# Keep credentials in Worker secrets, configured through GitHub Actions:
+# SENDVANTA_API_KEY, B2_KEY_ID, B2_APPLICATION_KEY
+# Non-secret B2 settings are also configured as secrets by the current workflow.
