@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { AwsClient } from 'aws4fetch';
+import marketplace from './marketplace';
 
 type Bindings = {
   BITEWAY_DB: D1Database;
@@ -537,6 +538,8 @@ app.get('/api/v1/storage/images/*', async (c) => {
     return jsonError(c, 503, 'Image storage is temporarily unavailable.');
   }
 });
+
+app.route('/api/v1/ops', marketplace);
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
 app.onError((error, c) => {
