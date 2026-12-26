@@ -84,9 +84,9 @@ jobs:
                   }
               }
           '''
-              source = source.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              source = source.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
               source, count = re.subn(
-                  r'signingConfig\\s*=\\s*signingConfigs\\.getByName\\("debug"\\)',
+                  r'signingConfig\s*=\s*signingConfigs\.getByName\\("debug"\\)',
                   'signingConfig = signingConfigs.getByName("release")',
                   source,
                   count=1,
@@ -102,9 +102,9 @@ jobs:
                   }
               }
           '''
-              source = source.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              source = source.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
               source, count = re.subn(
-                  r'signingConfig\\s+signingConfigs\\.debug',
+                  r'signingConfig\s+signingConfigs\.debug',
                   'signingConfig signingConfigs.release',
                   source,
                   count=1,
