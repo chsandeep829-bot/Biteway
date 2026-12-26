@@ -11,7 +11,7 @@ class BitewayDeliveryApp extends StatelessWidget{
 }
 class DeliveryHomePage extends StatefulWidget{const DeliveryHomePage({super.key});@override State<DeliveryHomePage> createState()=>_DeliveryHomePageState();}
 class _DeliveryHomePageState extends State<DeliveryHomePage>{
- static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU',storage=FlutterSecureStorage();
+ static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yl-mvufkU',storage=FlutterSecureStorage();
  String? token,email;bool verified=false;String notice='';bool busy=false,showPassword=false;Map? profile;List jobs=[];
  final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
  String vehicle='bike';
