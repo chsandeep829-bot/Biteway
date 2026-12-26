@@ -1,1 +1,24 @@
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#101010;color:#f7f5f2;font-family:Arial,Helvetica,sans-serif}.shell{max-width:1180px;margin:auto;padding:0 28px}.nav{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #282828}.brand{font-size:23px;font-weight:900;letter-spacing:2px;color:#fff;text-decoration:none}.brand span,.hero h1 span{color:#ff713d}.navActions{display:flex;gap:12px}.nav button,.search button{border:0;border-radius:12px;padding:12px 17px;font-weight:700;cursor:pointer}.location{background:#202020;color:#ddd}.login,.search button{background:#ff713d;color:#17110e}.hero{padding:100px 0 85px;max-width:760px}.eyebrow{font-size:11px;letter-spacing:2px;font-weight:800;color:#ff875c}.hero h1{font-size:clamp(46px,8vw,82px);letter-spacing:-4px;line-height:1.02;margin:15px 0}.sub{font-size:17px;color:#a7a29d;line-height:1.6}.search{display:flex;align-items:center;gap:12px;margin-top:32px;padding:8px 9px 8px 18px;background:#202020;border:1px solid #333;border-radius:16px;max-width:620px}.search span{font-size:25px;color:#ff875c}.search input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:white;font-size:15px}.section{padding:24px 0 50px}.sectionHead h2,.emptyState h2{font-size:27px;margin:8px 0 24px}.categories{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}.category{padding:22px 10px;text-align:center;border:1px solid #292929;background:#191919;border-radius:18px}.categoryIcon{font-size:34px;margin-bottom:12px}.category strong{font-size:13px}.emptyState{padding:50px 24px;text-align:center;border:1px dashed #38322e;border-radius:22px;background:linear-gradient(120deg,#1d1917,#171717)}.emptyIcon{font-size:30px;color:#ff713d}.emptyState p{max-width:520px;margin:0 auto;color:#9b9690;line-height:1.6}footer{padding:36px 0;color:#777;font-size:13px;text-align:center}@media(max-width:700px){.shell{padding:0 18px}.nav{height:70px}.location span{display:none}.hero{padding:75px 0 60px}.hero h1{letter-spacing:-2px}.categories{grid-template-columns:repeat(3,1fr)}.search button{padding:12px}.sub{font-size:15px}}
+
+.locationLabel{color:#9d9892;font-size:13px}
+.search .locationInput{flex:0 0 145px;border-left:1px solid #39332f;padding-left:14px}
+.restaurantsSection{padding:10px 0 48px}
+.restaurantsSection .sectionHead{display:flex;align-items:end;justify-content:space-between;margin-bottom:20px}
+.restaurantsSection .sectionHead h2{margin-bottom:0}
+.resultCount{font-size:12px;color:#8f8982;padding-bottom:5px}
+.restaurantGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.restaurantCard{overflow:hidden;border:1px solid #302b28;background:#191817;border-radius:18px}
+.restaurantArt{height:132px;display:flex;align-items:center;justify-content:center;position:relative;background:radial-gradient(circle at 50% 45%,#503024 0,#2a211e 42%,#1b1918 78%)}
+.restaurantArt span{font-size:48px;color:#ff875c}
+.restaurantArt small{position:absolute;right:14px;bottom:12px;font-size:9px;letter-spacing:2px;color:#a69b93}
+.restaurantInfo{padding:16px}
+.restaurantTitle{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.restaurantTitle h3{margin:0;font-size:17px}
+.openDot{font-size:10px;color:#7fc58d}
+.restaurantInfo p{min-height:38px;margin:9px 0 14px;color:#aaa29b;font-size:13px;line-height:1.45}
+.restaurantMeta{display:flex;justify-content:space-between;gap:8px;color:#ff9a72;font-size:11px}
+.statusState{padding:34px 18px;text-align:center;color:#aaa29b;border:1px solid #302b28;border-radius:18px;background:#191817}
+.errorState{color:#ff9a72}
+.errorState button{margin-left:12px;border:0;border-radius:9px;padding:8px 12px;background:#ff713d;color:#17110e;font-weight:700}
+@media(max-width:900px){.restaurantGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.locationLabel{display:none}.search{flex-wrap:wrap}.search input{flex:1 1 45%}.search .locationInput{flex:1 1 38%;border-left:0;padding-left:0;border-top:1px solid #39332f;padding-top:12px}.search button{margin-left:auto}.restaurantGrid{grid-template-columns:1fr}.restaurantArt{height:115px}.restaurantsSection .sectionHead h2{font-size:24px}}
