@@ -112,6 +112,12 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     else {try{await request('/auth/firebase/session',method:'POST',body:{'idToken':token});verified=true;await loadAccount();await loadRestaurants();}catch(_){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Verify your email, then sign in again.');}}
     if(mounted)setState((){});
   }
+  Future<void> sendPasswordReset(String address) async {
+    if(address.trim().isEmpty) throw Exception('Enter your email address first.');
+    final r=await http.post(Uri.https('identitytoolkit.googleapis.com','/v1/accounts:sendOobCode',{'key':firebaseKey.trim()}),headers:{'Content-Type':'application/json'},body:jsonEncode({'requestType':'PASSWORD_RESET','email':address.trim()})).timeout(const Duration(seconds:25));
+    if(r.statusCode!=200){final d=jsonDecode(r.body);throw Exception(d['error']?['message']??'Could not send reset link');}
+    if(mounted)setState(()=>notice='If this email is registered, a password reset link has been sent.');
+  }
   Future<void> signInWithGoogle() async {
     final account = await GoogleSignIn().signIn();
     if (account == null) return;
@@ -165,6 +171,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       const SizedBox(height:10),TextField(controller:p,autofillHints:const [AutofillHints.password],obscureText:!showPassword,decoration:InputDecoration(labelText:'Password',prefixIcon:const Icon(Icons.lock_outline),border:const OutlineInputBorder(),suffixIcon:IconButton(onPressed:()=>refresh(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)))),
       OutlinedButton.icon(onPressed:()async{try{await signInWithGoogle();if(ctx.mounted)Navigator.pop(ctx);}catch(err){setState(()=>notice=err.toString());}},icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),
       TextButton(onPressed:()=>refresh(()=>register=!register),child:Text(register?'Already registered? Sign in':'Create account')),
+      if(!register)TextButton(onPressed:()async{try{await sendPasswordReset(e.text);if(ctx.mounted)Navigator.pop(ctx);}catch(err){setState(()=>notice=err.toString());}},child:const Text('Forgot password?')),
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()async{try{await authenticate(register:register,emailValue:e.text.trim(),password:p.text);if(ctx.mounted)Navigator.pop(ctx);}catch(err){setState(()=>notice=err.toString());}},child:const Text('Continue'))])));
   }
   void showCheckout() {
