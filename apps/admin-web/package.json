@@ -2,7 +2,25 @@
   "name": "@biteway/admin-web",
   "version": "0.1.0",
   "private": true,
-  "scripts": { "dev": "next dev -p 3003", "build": "next build", "start": "next start -p 3003" },
-  "dependencies": { "next": "^15.1.0", "react": "^19.0.0", "react-dom": "^19.0.0" },
-  "devDependencies": { "@types/node": "^22.10.0", "@types/react": "^19.0.0", "typescript": "^5.7.2" }
+  "scripts": {
+    "dev": "next dev -p 3003",
+    "build": "next build",
+    "start": "next start -p 3003",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare deploy"
+  },
+  "dependencies": {
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@opennextjs/cloudflare": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "wrangler": "latest"
+  }
 }
