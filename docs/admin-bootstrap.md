@@ -10,7 +10,7 @@ The admin API deliberately has no public endpoint that can grant the caller an a
 ```sql
 UPDATE users
 SET role = 'admin', status = 'active'
-WHERE email = 'YOUR_VERIFIED_ADMIN_EMAIL';
+WHERE email = 'chsandeep829@gmail.com';
 ```
 
 5. Sign out and sign back in at https://admin.s-d.us.ci.
@@ -22,4 +22,4 @@ SELECT email, role, status FROM users
 WHERE email = 'YOUR_VERIFIED_ADMIN_EMAIL';
 ```
 
-Keep administrator access limited to accounts you control. Never expose a route that lets a user set their own role. This bootstrap is a one-time owner-controlled D1 operation.
+Only `chsandeep829@gmail.com` is authorized to be an administrator. The backend also checks this exact email for every admin endpoint; assigning the role to another email will not grant access. Keep this as a one-time owner-controlled D1 operation. Do not create public admin registration.
