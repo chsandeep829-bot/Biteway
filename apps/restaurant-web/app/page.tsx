@@ -3,7 +3,7 @@ import { useEffect, useState, FormEvent } from 'react';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, User } from 'firebase/auth';
 
-const firebaseApp = getApps().length ? getApps()[0] : initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",appId:"1:517912:web:biteway"});
+const firebaseApp = getApps().length ? getApps()[0] : initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912"});
 const auth = getAuth(firebaseApp);
 const api = async (path:string, token:string, method="GET", body?:unknown) => {
   const r=await fetch('/api/v1/ops'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
