@@ -14,7 +14,7 @@ Future<void> main() async {
 class BitewayDeliveryApp extends StatelessWidget{
  const BitewayDeliveryApp({super.key});
  @override Widget build(BuildContext context)=>MaterialApp(title:'Biteway Delivery',debugShowCheckedModeBanner:false,
- theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101010),colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFFF6B35),brightness:Brightness.dark),useMaterial3:true),home:const DeliveryHomePage());
+ theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF111827),colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFFFB52E),brightness:Brightness.dark),useMaterial3:true),home:const DeliveryHomePage());
 }
 class DeliveryHomePage extends StatefulWidget{const DeliveryHomePage({super.key});@override State<DeliveryHomePage> createState()=>_DeliveryHomePageState();}
 class _DeliveryHomePageState extends State<DeliveryHomePage>{
@@ -59,20 +59,20 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  body:ListView(padding:const EdgeInsets.all(18),children:[
  const Text('Ready when you are.',style:TextStyle(fontSize:30,fontWeight:FontWeight.bold)),const Text('Your delivery partner workspace.',style:TextStyle(color:Colors.white60)),
  if(notice.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(notice,style:const TextStyle(color:Color(0xFFFF9A70)))),
- if(token==null||!verified)Card(color:const Color(0xFF1B1B1B),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.delivery_dining_rounded,size:72,color:Color(0xFFFF6B35)),const SizedBox(height:14),const Text('Welcome to Biteway Delivery',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in or create an account to join the Biteway delivery network.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),input('Email address',emailC),input('Password',passwordC,secret:true),FilledButton(onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Create account'))])))
- else if(profile==null)Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ if(token==null||!verified)Card(color:const Color(0xFF202B3A),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.delivery_dining_rounded,size:72,color:Color(0xFFFFB52E)),const SizedBox(height:14),const Text('Welcome to Biteway Delivery',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in or create an account to join the Biteway delivery network.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),input('Email address',emailC),input('Password',passwordC,secret:true),FilledButton(onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Create account'))])))
+ else if(profile==null)Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  const Text('Apply as delivery partner',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),input('Full name',name),input('Phone number',phone),
  DropdownButtonFormField<String>(value:vehicle,items:const [DropdownMenuItem(value:'bike',child:Text('Bike')),DropdownMenuItem(value:'scooter',child:Text('Scooter')),DropdownMenuItem(value:'bicycle',child:Text('Bicycle')),DropdownMenuItem(value:'other',child:Text('Other'))],onChanged:(v)=>setState(()=>vehicle=v??'bike'),decoration:const InputDecoration(labelText:'Vehicle type')),
  input('Vehicle registration number',vehicleNo),const SizedBox(height:12),FilledButton(onPressed:busy?null:()=>run(apply),child:const Text('Submit for verification'))
  ])))
  else ...[
- Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  const Text('Partner verification',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text('Status: ${profile!['status']}',style:const TextStyle(color:Color(0xFFFF9A70))),Text('Vehicle: ${profile!['vehicleType']} · ${profile!['vehicleNumber']??''}'),
  SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Go online'),subtitle:const Text('Receive assigned delivery jobs after approval.'),value:profile!['isOnline']==true,onChanged:profile!['status']=='approved'&&!busy?(v)=>run(()=>online(v)):null)
  ]))),
  const Text('Assigned deliveries',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
  if(jobs.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('No assigned deliveries yet.',style:TextStyle(color:Colors.white60))),
- for(final j in jobs)Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ for(final j in jobs)Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  Text('Order #${j['orderNumber']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),Text('Pickup: ${j['pickupAddress']}, ${j['pickupCity']}'),Text('Drop: ${j['dropAddress']}, ${j['dropCity']}'),Text('Status: ${j['status']}'),
  const SizedBox(height:8),Wrap(spacing:8,children:[
  if(j['status']=='assigned')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
