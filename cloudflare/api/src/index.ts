@@ -200,7 +200,7 @@ app.get('/api/v1/restaurants', async (c) => {
   const requestedLimit = Number.parseInt(c.req.query('limit') || '20', 10);
   const limit = Math.min(Math.max(Number.isFinite(requestedLimit) ? requestedLimit : 20, 1), 50);
 
-  const where = ["r.status = 'approved'", 'rl.is_active = 1'];
+  const where = ["r.status = 'approved'", 'rl.is_active = 1', "(NOT EXISTS (SELECT 1 FROM service_zones WHERE is_active = 1) OR EXISTS (SELECT 1 FROM service_zones z WHERE z.is_active = 1 AND z.postal_code = rl.postal_code))"];
   const values: unknown[] = [];
   if (city) { where.push('LOWER(rl.city) = LOWER(?)'); values.push(city); }
   if (postalCode) { where.push('rl.postal_code = ?'); values.push(postalCode); }
@@ -362,9 +362,14 @@ app.post('/api/v1/orders', async (c) => {
   }
 
   const address = await c.env.BITEWAY_DB.prepare(
-    'SELECT id FROM customer_addresses WHERE id = ? AND user_id = ?',
+    'SELECT id, postal_code FROM customer_addresses WHERE id = ? AND user_id = ?',
   ).bind(addressId, auth.user.id).first<any>();
   if (!address) return jsonError(c, 404, 'Delivery address not found.');
+  const activeZones = await c.env.BITEWAY_DB.prepare('SELECT COUNT(*) AS count FROM service_zones WHERE is_active = 1').first<any>();
+  if (Number(activeZones?.count || 0) > 0) {
+    const inZone = await c.env.BITEWAY_DB.prepare('SELECT id FROM service_zones WHERE is_active = 1 AND postal_code = ? LIMIT 1').bind(address.postal_code).first<any>();
+    if (!inZone) return jsonError(c, 409, 'Biteway is not delivering to this PIN code yet.');
+  }
 
   const ids = [...quantities.keys()];
   const placeholders = ids.map(() => '?').join(',');
