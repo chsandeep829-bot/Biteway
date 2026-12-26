@@ -258,7 +258,7 @@ ops.post('/admin/zones', async (c) => {
   if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const city=str(b.city,100),state=str(b.state,100),pin=str(b.postalCode,6);
-  if(!city||!state||!/^\\d{6}$/.test(pin)) return fail(c,400,'City, state and 6-digit PIN are required.');
+  if(!city||!state||!/^\d{6}$/.test(pin)) return fail(c,400,'City, state and 6-digit PIN are required.');
   const id=crypto.randomUUID();
   try{await c.env.BITEWAY_DB.prepare('INSERT INTO service_zones (id,city,state,postal_code,is_active) VALUES (?,?,?,?,1)').bind(id,city,state,pin).run();}
   catch{return fail(c,409,'This city and PIN code are already configured.');}
