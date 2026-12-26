@@ -38,3 +38,17 @@ For local email testing, use a test Sendvanta key only in a local ignored `.dev.
 The original PostgreSQL schema remains untouched during this migration. The D1 schema is a SQLite-compatible equivalent, with PostgreSQL arrays represented as JSON text and timestamps stored as UTC ISO strings. Do not delete PostgreSQL or import production records until a verified export/import and row-count reconciliation is complete.
 
 The existing PostgreSQL-backed NestJS API remains in the repository as a rollback reference. Switch client API base URLs only after the Worker endpoints have passed smoke tests. Payment processing, checkout, delivery assignment, restaurant/admin workflows and role authorization still need to be ported before a full marketplace launch.
+
+## Single public application URL
+
+The customer website is the public entry point:
+
+`https://biteway-customer-web.fancy-sunset-3893.workers.dev`
+
+The Next.js rewrite in `apps/customer-web/next.config.js` forwards every
+`/api/*` request to the internal API Worker at
+`https://biteway-api.fancy-sunset-3893.workers.dev/api/*`.
+Clients should use relative API paths such as `/api/v1/health` and
+`/api/v1/restaurants`, so the browser stays on the customer website origin.
+The API Worker remains separately deployed as the upstream service; users of
+the customer app do not need to navigate to its hostname.
