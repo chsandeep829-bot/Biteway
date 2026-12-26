@@ -3,13 +3,16 @@
 **Your food. Your way.** — an India-focused, multi-city food delivery marketplace.
 
 ## Initial scope
-This repository is the Biteway monorepo foundation. The first milestone establishes the NestJS API, PostgreSQL schema and customer app/web foundations. Restaurant, delivery and admin applications will be added in later milestones.
+This repository is the Biteway monorepo foundation. The repository contains starter surfaces for all four roles: customer (Flutter + web), restaurant (web), delivery partner (Flutter) and admin (web). The NestJS API and PostgreSQL schema are foundations; role workflows are being implemented in milestones.
 
 ## Repository layout
 - `backend/` — NestJS REST API
 - `database/migrations/` — versioned PostgreSQL SQL migrations
 - `apps/customer-android/` — Flutter customer app (next implementation step)
-- `apps/customer-web/` — Next.js customer website (next implementation step)
+- `apps/customer-web/` — Next.js customer website
+- `apps/restaurant-web/` — restaurant partner portal starter (port 3002)
+- `apps/delivery-android/` — Flutter delivery partner starter
+- `apps/admin-web/` — platform admin dashboard starter (port 3003) (next implementation step)
 - `docs/` — architecture and development documentation
 - `infrastructure/` — local development services
 
@@ -30,6 +33,10 @@ This repository is the Biteway monorepo foundation. The first milestone establis
    npm run start:dev
    ```
 4. Health check: `GET http://localhost:3000/api/v1/health`.
+5. Public discovery: `GET http://localhost:3000/api/v1/restaurants?city=Gudivada`.
+6. Restaurant menu: `GET http://localhost:3000/api/v1/restaurants/{restaurant-uuid}/menu`.
+
+Restaurant discovery returns approved restaurants only. Results are empty until real restaurant and location records are added to the database. Prices are represented in integer paise.
 
 Database migrations are in `database/migrations`. Apply them with `psql` or a migration runner. TypeORM schema synchronization is disabled.
 
