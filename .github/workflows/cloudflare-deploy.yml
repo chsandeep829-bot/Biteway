@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  # Deployments are restricted to pushes on the selected migration branches.
   contents: read
 
 concurrency:
