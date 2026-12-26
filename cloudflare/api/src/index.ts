@@ -159,7 +159,6 @@ app.post('/api/v1/auth/email/verification', async (c) => {
     const actionUrl = await firebaseActionLink(c.env, {
       requestType: 'VERIFY_EMAIL',
       idToken: c.req.header('Authorization')!.replace(/^Bearer\s+/i, ''),
-      continueUrl: c.env.FIREBASE_AUTH_CONTINUE_URL || 'http://localhost:3001/auth/complete',
     });
     await sendActionEmail(c.env, claims.email, 'Verify your Biteway email', actionUrl, 'verify');
     return c.json({ accepted: true, message: 'Verification email requested.' }, 202);
@@ -177,7 +176,6 @@ app.post('/api/v1/auth/password/reset', async (c) => {
       const actionUrl = await firebaseActionLink(c.env, {
         requestType: 'PASSWORD_RESET',
         email,
-        continueUrl: 'https://localhost/auth/complete',
       });
       await sendActionEmail(c.env, email, 'Reset your Biteway password', actionUrl, 'reset');
     } catch {
@@ -261,6 +259,8 @@ app.post('/api/v1/storage/images', async (c) => {
   const allowed = new Map([['image/jpeg','jpg'],['image/png','png'],['image/webp','webp'],['image/avif','avif']]);
   const extension = allowed.get(contentType.split(';')[0].trim().toLowerCase());
   if (!extension) return jsonError(c, 415, 'Only JPEG, PNG, WebP and AVIF images are allowed.');
+  const declaredLength = Number(c.req.header('Content-Length') || '0');
+  if (declaredLength > 10 * 1024 * 1024) return jsonError(c, 413, 'Image must be 10 MB or smaller.');
   const body = await c.req.arrayBuffer();
   if (body.byteLength === 0 || body.byteLength > 10 * 1024 * 1024) return jsonError(c, 413, 'Image must be between 1 byte and 10 MB.');
   const uid = String(claims.user_id || claims.sub);
