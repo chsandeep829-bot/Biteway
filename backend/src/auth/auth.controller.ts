@@ -1,26 +1,40 @@
-import { Body, Controller, Get, Ip, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import { IsEmail, IsString, MinLength } from 'class-validator';
 import { AuthService } from './auth.service';
-import { RequestOtpDto } from './dto/request-otp.dto';
-import { VerifyOtpDto } from './dto/verify-otp.dto';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { FirebaseAuthGuard } from './firebase-auth.guard';
+
+class FirebaseTokenDto {
+  @IsString() @MinLength(20) idToken!: string;
+}
+class PasswordResetDto {
+  @IsEmail() email!: string;
+}
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  @Post('phone/request-otp')
-  requestOtp(@Body() body: RequestOtpDto, @Ip() ip: string) {
-    return this.auth.requestOtp(body.phone, ip);
+  @Post('firebase/session')
+  @HttpCode(HttpStatus.OK)
+  createSession(@Body() body: FirebaseTokenDto) {
+    return this.auth.authenticateFirebaseToken(body.idToken);
   }
 
-  @Post('phone/verify-otp')
-  verifyOtp(@Body() body: VerifyOtpDto) {
-    return this.auth.verifyOtp(body.phone, body.otp);
+  @Post('email/verification')
+  @HttpCode(HttpStatus.ACCEPTED)
+  sendVerification(@Body() body: FirebaseTokenDto) {
+    return this.auth.sendVerificationEmail(body.idToken);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @Post('password/reset')
+  @HttpCode(HttpStatus.ACCEPTED)
+  requestPasswordReset(@Body() body: PasswordResetDto) {
+    return this.auth.requestPasswordReset(body.email);
+  }
+
+  @UseGuards(FirebaseAuthGuard)
   @Get('me')
-  me(@Req() request: { user: { id: string } }) {
-    return this.auth.getProfile(request.user.id);
+  me(@Req() request: { user: { id: string; email: string; fullName: string | null; role: string } }) {
+    return { user: request.user };
   }
 }
