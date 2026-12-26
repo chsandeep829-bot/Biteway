@@ -1,8 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-void main()=>runApp(const PartnerApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const PartnerApp());
+}
 class PartnerApp extends StatelessWidget{const PartnerApp({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Partner',debugShowCheckedModeBanner:false,theme:ThemeData.dark(useMaterial3:true).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFFF6B35),brightness:Brightness.dark)),home:const PartnerHome());}
 class PartnerHome extends StatefulWidget{const PartnerHome({super.key});@override State<PartnerHome> createState()=>_PartnerHomeState();}
 class _PartnerHomeState extends State<PartnerHome>{
