@@ -19,8 +19,39 @@ class BitewayApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Biteway', debugShowCheckedModeBanner: false,
     theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF171923),
-      colorScheme: ColorScheme.fromSeed(seedColor: orange, brightness: Brightness.dark), useMaterial3: true),
+      colorScheme: ColorScheme.fromSeed(seedColor: orange, brightness: Brightness.dark), useMaterial3: true, splashFactory: InkRipple.splashFactory, splashColor: Color(0xFFFF5B45).withOpacity(.24), highlightColor: Color(0xFFFF5B45).withOpacity(.10)),
     home: const CustomerHomePage(),
+  );
+}
+
+
+class PremiumHero extends StatelessWidget {
+  final Color accent;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  const PremiumHero({super.key,required this.accent,required this.icon,required this.title,required this.subtitle});
+  @override Widget build(BuildContext context)=>Container(
+    height:154, margin:const EdgeInsets.only(bottom:18),
+    decoration:BoxDecoration(
+      borderRadius:BorderRadius.circular(26),
+      gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent.withOpacity(.30),const Color(0xFF202735),const Color(0xFF151B27)]),
+      border:Border.all(color:accent.withOpacity(.35)),
+      boxShadow:[BoxShadow(color:accent.withOpacity(.16),blurRadius:26,offset:const Offset(0,12)),const BoxShadow(color:Colors.black38,blurRadius:12,offset:Offset(0,8))],
+    ),
+    child:Stack(children:[
+      Positioned(right:-18,top:-28,child:Container(width:138,height:138,decoration:BoxDecoration(shape:BoxShape.circle,color:accent.withOpacity(.10),boxShadow:[BoxShadow(color:accent.withOpacity(.12),blurRadius:28,spreadRadius:8)]))),
+      Positioned(right:20,top:20,child:Icon(Icons.circle,size:13,color:accent.withOpacity(.35))),
+      Positioned(right:54,bottom:18,child:Icon(Icons.circle,size:8,color:Colors.white.withOpacity(.30))),
+      Padding(padding:const EdgeInsets.all(20),child:Row(children:[
+        Container(width:92,height:104,decoration:BoxDecoration(borderRadius:BorderRadius.circular(24),gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,accent.withOpacity(.55)]),boxShadow:[BoxShadow(color:accent.withOpacity(.42),blurRadius:20,offset:const Offset(0,10)),const BoxShadow(color:Colors.black45,blurRadius:8,offset:Offset(0,7))],border:Border.all(color:Colors.white.withOpacity(.28))),
+          child:Stack(alignment:Alignment.center,children:[Positioned(top:12,right:12,child:Icon(Icons.auto_awesome,size:15,color:Colors.white.withOpacity(.8))),Icon(icon,size:54,color:Colors.white),Positioned(bottom:8,child:Container(width:40,height:4,decoration:BoxDecoration(color:Colors.white.withOpacity(.35),borderRadius:BorderRadius.circular(8))))])),
+        const SizedBox(width:18),Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(title,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w900,height:1.12)),
+          const SizedBox(height:7),Text(subtitle,style:TextStyle(fontSize:12,color:Colors.white.withOpacity(.72),height:1.25))
+        ]))
+      ]))
+    ])
   );
 }
 
@@ -157,8 +188,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar:AppBar(title:const Text('BITEWAY',style:TextStyle(color:BitewayApp.orange,fontWeight:FontWeight.w900,letterSpacing:2)),actions:[if(token==null)IconButton(onPressed:showAuth,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{token=null;verified=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout))]),
-    body:!verified?Center(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Card(color:const Color(0xFF222735),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(26),side:const BorderSide(color:Color(0xFF343434))),child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.ramen_dining_rounded,size:76,color:BitewayApp.orange),const SizedBox(height:18),const Text('A delicious day starts here.',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Discover local favourites and enjoy every bite.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:22),if(notice.isNotEmpty)Text(notice,textAlign:TextAlign.center,style:const TextStyle(color:BitewayApp.orange)),SizedBox(width:double.infinity,child:FilledButton(onPressed:showAuth,child:const Text('Sign in or create account')))]))))))):ListView(padding:const EdgeInsets.all(18),children:[
-      const Text('Good food. Good mood.',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(email??'Discover meals around your delivery location.',style:const TextStyle(color:Colors.white60)),
+    body:!verified?Center(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Card(color:const Color(0xFF222735),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(26),side:const BorderSide(color:Color(0xFF343434))),child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize:MainAxisSize.min,children:[const PremiumHero(accent:Color(0xFFFF5B45),icon:Icons.ramen_dining_rounded,title:'Welcome to Biteway',subtitle:'Discover your next favourite meal.'),const SizedBox(height:18),const Text('A delicious day starts here.',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Discover local favourites and enjoy every bite.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:22),if(notice.isNotEmpty)Text(notice,textAlign:TextAlign.center,style:const TextStyle(color:BitewayApp.orange)),SizedBox(width:double.infinity,child:FilledButton(onPressed:showAuth,child:const Text('Sign in or create account')))]))))))):ListView(padding:const EdgeInsets.all(18),children:[
+      const PremiumHero(accent:Color(0xFFFF5B45),icon:Icons.ramen_dining_rounded,title:'Made fresh. Delivered happy.',subtitle:'A little joy in every bite.'),const Text('Good food. Good mood.',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(email??'Discover meals around your delivery location.',style:const TextStyle(color:Colors.white60)),
       if(notice.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(notice,style:const TextStyle(color:BitewayApp.orange))),
       TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search restaurants or cuisine',filled:true),onSubmitted:(_)=>loadRestaurants()),
       TextField(controller:pin,decoration:const InputDecoration(prefixIcon:Icon(Icons.location_on_outlined),hintText:'City or 6-digit PIN')),
