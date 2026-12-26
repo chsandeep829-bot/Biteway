@@ -1,57 +1,68 @@
 # Biteway
 
-**Your food. Your way.** — an India-focused, multi-city food delivery marketplace.
+**Your food. Your way.** — an India-focused food delivery marketplace.
 
-## Initial scope
-This repository is the Biteway monorepo foundation. The repository contains starter surfaces for all four roles: customer (Flutter + web), restaurant (web), delivery partner (Flutter) and admin (web). The NestJS API and PostgreSQL schema are foundations; role workflows are being implemented in milestones.
+## Production architecture
+
+- Four separate native Flutter Android apps: Customer, Restaurant, Delivery and Admin.
+- Four separate Next.js web portals under `apps/*-web/`.
+- Cloudflare Workers + Hono for the API.
+- Cloudflare D1 for serverless relational data.
+- Backblaze B2 (S3-compatible) for private image/object storage.
+- Firebase Authentication for email/password and Google sign-in.
+- Sendvanta for account verification and password-reset email delivery.
 
 ## Repository layout
-- `backend/` — NestJS REST API
-- `database/migrations/` — versioned PostgreSQL SQL migrations
-- `apps/customer-android/` — Flutter customer app (next implementation step)
-- `apps/customer-web/` — Next.js customer website
-- `apps/restaurant-web/` — restaurant partner portal starter (port 3002)
-- `apps/delivery-android/` — Flutter delivery partner starter
-- `apps/admin-web/` — platform admin dashboard starter (port 3003) (next implementation step)
-- `docs/` — architecture and development documentation
-- `infrastructure/` — local development services
 
-## Prerequisites
-- Node.js 20+
-- npm 10+
-- Docker Engine with Compose (for local PostgreSQL)
-- Flutter SDK (for Android app development)
-- Git
+- `apps/customer-android/` — native customer app.
+- `apps/restaurant-android/` — native restaurant partner app.
+- `apps/delivery-android/` — native delivery partner app.
+- `apps/admin-android/` — private native admin app.
+- `apps/customer-web/`, `apps/restaurant-web/`, `apps/delivery-web/`, `apps/admin-web/` — separate web portals.
+- `cloudflare/api/` — Workers API, D1 migrations and marketplace routes.
+- `.github/workflows/android-build.yml` — signed release APK builds for all four Android apps.
+- `.github/workflows/cloudflare-deploy.yml` — API and web deployment.
 
-## Backend quick start
-1. Copy `.env.example` to `backend/.env` and set a strong `JWT_SECRET`.
-2. Start PostgreSQL: `docker compose up -d postgres`.
-3. Install and start the API:
-   ```bash
-   cd backend
-   npm install
-   npm run start:dev
-   ```
-4. Health check: `GET http://localhost:3000/api/v1/health`.
-5. Public discovery: `GET http://localhost:3000/api/v1/restaurants?city=Gudivada`.
-6. Restaurant menu: `GET http://localhost:3000/api/v1/restaurants/{restaurant-uuid}/menu`.
+The older `backend/` NestJS/PostgreSQL scaffold is a legacy development foundation; it is not the production API deployment path.
 
-Restaurant discovery returns approved restaurants only. Results are empty until real restaurant and location records are added to the database. Prices are represented in integer paise.
+## Authentication and access
 
-Database migrations are in `database/migrations`. Apply them with `psql` or a migration runner. TypeORM schema synchronization is disabled.
+Firebase email/password and Google sign-in are supported. Protected API requests use Firebase ID tokens. Email verification is required before an account can use Biteway marketplace features.
 
-## Authentication
+The Admin app is a private internal tool. Its only permitted account is `chsandeep829@gmail.com`. The API also checks the stored `admin` role and exact email on every admin operation. Never add public admin registration or a client-side role escalation route.
 
-Biteway uses Firebase Authentication for Email/Password and Google sign-in. Phone OTP has been removed. See [authentication setup](docs/authentication.md). Apply `database/migrations/002_firebase_auth.sql` after the initial marketplace migration. Sendvanta is the planned delivery service for verification and password-reset emails; its adapter awaits the API contract and credentials from the project owner.
+Restaurant and delivery applications remain pending until an administrator approves them. Restaurant data is visible to customers only after approval and service-zone checks.
 
-## Security notes
-- Never commit real credentials, API keys, OTPs, payment secrets or customer data.
-- Keep payment verification server-side and verify provider webhook signatures.
-- Use migrations, backups and least-privilege database credentials.
-- The current health endpoint is a foundation, not a production readiness certification.
+## Deploy
 
-## Product principles
-- Build real workflows; do not represent mock payments or fake restaurants as live.
-- Show service availability only where restaurants and delivery operations are active.
-- Enforce tenant isolation between restaurants and role-based access for every protected API.
-- Collect rider location only during an active delivery and with appropriate permission.
+The Cloudflare deployment workflow applies D1 migrations, configures Worker secrets, deploys the API, then builds and deploys the four websites.
+
+Required GitHub Actions secrets include Cloudflare account credentials, Backblaze B2 credentials, Sendvanta API key, and the four Android signing secrets. Keep all private credentials in GitHub/Cloudflare secrets; never commit them.
+
+## Release
+
+Android release APKs are built independently for:
+
+- `com.biteway.customer`
+- `com.biteway.restaurant`
+- `com.biteway.delivery`
+- `com.biteway.admin`
+
+All four use the shared Biteway release keystore. The Admin APK is for private distribution only.
+
+## Production readiness checklist
+
+Before public launch, verify the complete purchase-to-delivery flow with real accounts and devices: email verification, Google sign-in, restaurant onboarding and approval, menu management, address validation, order placement, COD/payment settlement, restaurant order transitions, delivery assignment, delivery completion, image upload/download permissions, and admin access denial for every non-admin account.
+
+Online payment provider integration, live rider GPS, push notifications, refunds, payout reconciliation, load/security testing and Play Store release review require separate end-to-end validation. Do not show a payment as successful until the provider confirms it server-side.
+
+## Local Cloudflare API development
+
+```bash
+cd cloudflare/api
+npm install
+npm run typecheck
+npm run dev
+```
+
+Apply D1 migrations using Wrangler against the intended database before deploying.
