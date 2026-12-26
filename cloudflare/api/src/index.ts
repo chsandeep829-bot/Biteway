@@ -10,6 +10,7 @@ type Bindings = {
   SENDVANTA_API_KEY: string;
   SENDVANTA_API_BASE_URL?: string;
   CORS_ORIGINS?: string;
+  FIREBASE_AUTH_CONTINUE_URL?: string;
 };
 
 type FirebaseClaims = JWTPayload & {
@@ -158,7 +159,7 @@ app.post('/api/v1/auth/email/verification', async (c) => {
     const actionUrl = await firebaseActionLink(c.env, {
       requestType: 'VERIFY_EMAIL',
       idToken: c.req.header('Authorization')!.replace(/^Bearer\s+/i, ''),
-      continueUrl: 'https://localhost/auth/complete',
+      continueUrl: c.env.FIREBASE_AUTH_CONTINUE_URL || 'http://localhost:3001/auth/complete',
     });
     await sendActionEmail(c.env, claims.email, 'Verify your Biteway email', actionUrl, 'verify');
     return c.json({ accepted: true, message: 'Verification email requested.' }, 202);
