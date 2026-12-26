@@ -104,7 +104,7 @@ async function sendActionEmail(env: Bindings, to: string, subject: string, actio
   const intro = action === 'verify'
     ? 'Please verify your Biteway email address using the secure link below.'
     : 'A password reset was requested for your Biteway account. Use the secure link below to choose a new password.';
-  const response = await fetch(`${base}/v1/email`, {
+  const response = await fetch(`${base}/v1/emails`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.SENDVANTA_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
