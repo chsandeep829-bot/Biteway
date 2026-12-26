@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -35,6 +37,17 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   if(register){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Verify your email using the link sent by Biteway, then sign in.');}
   else{await refresh();}
  }
+ Future<void> signInWithGoogle() async {
+  final account = await GoogleSignIn().signIn(); if (account == null) return;
+  final googleAuth = await account.authentication;
+  final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
+  final result = await FirebaseAuth.instance.signInWithCredential(credential);
+  token = await result.user?.getIdToken();
+  if (token == null) throw Exception('Google sign-in did not return a Firebase ID token.');
+  email = result.user?.email;
+  await storage.write(key: 'biteway_delivery_token', value: token);
+  await refresh();
+ }
  Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(mounted)setState((){});}
  Future<void> run(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();setState(()=>notice='Updated successfully.');}catch(e){setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> apply()async{await request('/ops/delivery/apply',method:'POST',body:{'fullName':name.text.trim(),'phone':phone.text.trim(),'vehicleType':vehicle,'vehicleNumber':vehicleNo.text.trim()});await refresh();}
@@ -46,7 +59,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  body:ListView(padding:const EdgeInsets.all(18),children:[
  const Text('Ready when you are.',style:TextStyle(fontSize:30,fontWeight:FontWeight.bold)),const Text('Your delivery partner workspace.',style:TextStyle(color:Colors.white60)),
  if(notice.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(notice,style:const TextStyle(color:Color(0xFFFF9A70)))),
- if(token==null||!verified)Card(color:const Color(0xFF1B1B1B),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.delivery_dining_rounded,size:72,color:Color(0xFFFF6B35)),const SizedBox(height:14),const Text('Welcome to Biteway Delivery',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in or create an account to join the Biteway delivery network.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),input('Email address',emailC),input('Password',passwordC,secret:true),FilledButton(onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('Sign in')),TextButton(onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Create account'))])))
+ if(token==null||!verified)Card(color:const Color(0xFF1B1B1B),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.delivery_dining_rounded,size:72,color:Color(0xFFFF6B35)),const SizedBox(height:14),const Text('Welcome to Biteway Delivery',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in or create an account to join the Biteway delivery network.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),input('Email address',emailC),input('Password',passwordC,secret:true),FilledButton(onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Create account'))])))
  else if(profile==null)Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  const Text('Apply as delivery partner',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),input('Full name',name),input('Phone number',phone),
  DropdownButtonFormField<String>(value:vehicle,items:const [DropdownMenuItem(value:'bike',child:Text('Bike')),DropdownMenuItem(value:'scooter',child:Text('Scooter')),DropdownMenuItem(value:'bicycle',child:Text('Bicycle')),DropdownMenuItem(value:'other',child:Text('Other'))],onChanged:(v)=>setState(()=>vehicle=v??'bike'),decoration:const InputDecoration(labelText:'Vehicle type')),
