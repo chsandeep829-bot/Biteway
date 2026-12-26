@@ -8,6 +8,11 @@ type Env = {
 type Claims = JWTPayload & { user_id?: string; email?: string; email_verified?: boolean; name?: string };
 type Context = { Bindings: Env; Variables: { actor: { id: string; role: string; email: string } } };
 const ops = new Hono<Context>();
+const ADMIN_EMAIL = 'chsandeep829@gmail.com';
+function requireAdmin(c: any) {
+  const a = c.get('actor');
+  return a.role === 'admin' && a.email.toLowerCase() === ADMIN_EMAIL;
+}
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 
 async function actor(c: any) {
@@ -177,7 +182,7 @@ ops.post('/delivery/jobs/:orderId/status', async (c) => {
 
 // Admin endpoints are role-gated; never expose a public "make me admin" route.
 ops.get('/admin/overview', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const db=c.env.BITEWAY_DB;
   const [users,restaurants,orders,delivery,pendingRestaurants,pendingDelivery]=await Promise.all([
     db.prepare('SELECT COUNT(*) AS count FROM users').first(),
@@ -190,12 +195,12 @@ ops.get('/admin/overview', async (c) => {
   return c.json({users:users?.count||0,restaurants:restaurants?.count||0,orders:orders?.count||0,deliveryPartners:delivery?.count||0,pendingRestaurants:pendingRestaurants?.count||0,pendingDelivery:pendingDelivery?.count||0});
 });
 ops.get('/admin/restaurants', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const r=await c.env.BITEWAY_DB.prepare('SELECT r.id,r.name,r.status,r.phone_e164 AS phone,r.fssai_number AS fssaiNumber,u.email,rl.city,rl.postal_code AS postalCode FROM restaurants r JOIN users u ON u.id=r.owner_user_id LEFT JOIN restaurant_locations rl ON rl.restaurant_id=r.id ORDER BY r.created_at DESC LIMIT 200').all();
   return c.json({items:r.results||[]});
 });
 ops.post('/admin/restaurants/:id/decision', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const status=b.status==='approved'?'approved':b.status==='rejected'?'rejected':null;
   if(!status) return fail(c,400,'Decision must be approved or rejected.');
@@ -204,12 +209,12 @@ ops.post('/admin/restaurants/:id/decision', async (c) => {
   return c.json({updated:true,status});
 });
 ops.get('/admin/delivery', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const r=await c.env.BITEWAY_DB.prepare('SELECT d.user_id AS userId,d.full_name AS fullName,d.phone_e164 AS phone,d.vehicle_type AS vehicleType,d.vehicle_number AS vehicleNumber,d.status,d.is_online AS isOnline,u.email FROM delivery_profiles d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 200').all();
   return c.json({items:(r.results||[]).map((x:any)=>({...x,isOnline:Boolean(x.isOnline)}))});
 });
 ops.post('/admin/delivery/:userId/decision', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const status=b.status==='approved'?'approved':b.status==='rejected'?'rejected':null;
   if(!status) return fail(c,400,'Decision must be approved or rejected.');
@@ -218,12 +223,12 @@ ops.post('/admin/delivery/:userId/decision', async (c) => {
   return c.json({updated:true,status});
 });
 ops.get('/admin/orders', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,o.payment_status AS paymentStatus,r.name AS restaurantName,u.email AS customerEmail FROM orders o JOIN restaurants r ON r.id=o.restaurant_id JOIN users u ON u.id=o.customer_id ORDER BY o.created_at DESC LIMIT 200').all();
   return c.json({items:r.results||[]});
 });
 ops.post('/admin/orders/:orderId/assign', async (c) => {
-  const a=c.get('actor');if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  const a=c.get('actor');if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const partnerId=str(b.deliveryPartnerId,128);
   const partner=await c.env.BITEWAY_DB.prepare("SELECT user_id FROM delivery_profiles WHERE user_id=? AND status='approved' AND is_online=1").bind(partnerId).first();
@@ -244,18 +249,18 @@ ops.get('/orders/:orderId/events', async (c) => {
   if(!order) return fail(c,404,'Order not found.');
   const ownsRestaurant=await c.env.BITEWAY_DB.prepare('SELECT id FROM restaurants WHERE id=? AND owner_user_id=?').bind(order.restaurant_id,a.id).first();
   const assigned=await c.env.BITEWAY_DB.prepare('SELECT id FROM order_assignments WHERE order_id=? AND delivery_partner_id=?').bind(orderId,a.id).first();
-  if(order.customer_id!==a.id && !ownsRestaurant && !assigned && a.role!=='admin') return fail(c,403,'Order access denied.');
+  if(order.customer_id!==a.id && !ownsRestaurant && !assigned && !(a.role==='admin' && a.email.toLowerCase()===ADMIN_EMAIL)) return fail(c,403,'Order access denied.');
   const r=await c.env.BITEWAY_DB.prepare('SELECT event_type AS type,note,created_at AS createdAt FROM order_events WHERE order_id=? ORDER BY created_at').bind(orderId).all();
   return c.json({items:r.results||[]});
 });
 
 ops.get('/admin/zones', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const r=await c.env.BITEWAY_DB.prepare('SELECT id,city,state,postal_code AS postalCode,is_active AS isActive FROM service_zones ORDER BY state,city,postal_code').all();
   return c.json({items:(r.results||[]).map((x:any)=>({...x,isActive:Boolean(x.isActive)}))});
 });
 ops.post('/admin/zones', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const city=str(b.city,100),state=str(b.state,100),pin=str(b.postalCode,6);
   if(!city||!state||!/^\d{6}$/.test(pin)) return fail(c,400,'City, state and 6-digit PIN are required.');
@@ -265,7 +270,7 @@ ops.post('/admin/zones', async (c) => {
   return c.json({id,city,state,postalCode:pin,isActive:true},201);
 });
 ops.delete('/admin/zones/:id', async (c) => {
-  if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const r=await c.env.BITEWAY_DB.prepare('DELETE FROM service_zones WHERE id=?').bind(c.req.param('id')).run();
   if(!r.meta.changes) return fail(c,404,'Service zone not found.');
   return c.json({deleted:true});
