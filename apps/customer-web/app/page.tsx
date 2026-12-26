@@ -1,97 +1,39 @@
 "use client";
-
-import { FormEvent, useEffect, useState } from 'react';
-
-type Restaurant = {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  cuisineTypes: string[];
-  city: string;
-  state: string;
-  postalCode: string;
-};
-
-const categories = ['Biryani', 'Pizza', 'Burgers', 'South Indian', 'Desserts', 'Healthy'];
-const categoryIcons = ['🍛', '🍕', '🍔', '🥘', '🍰', '🥗'];
-
-export default function HomePage() {
-  const [query, setQuery] = useState('');
-  const [location, setLocation] = useState('');
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searched, setSearched] = useState(false);
-  const [error, setError] = useState('');
-
-  async function loadRestaurants(search = query, place = location) {
-    setLoading(true);
-    setError('');
-    const params = new URLSearchParams();
-    if (search.trim()) params.set('q', search.trim());
-    if (/^\\d{6}$/.test(place.trim())) params.set('postalCode', place.trim());
-    else if (place.trim()) params.set('city', place.trim());
-    params.set('limit', '30');
-    try {
-      const response = await fetch('/api/v1/restaurants?' + params.toString(), { cache: 'no-store' });
-      if (!response.ok) throw new Error('Restaurant service is temporarily unavailable.');
-      const data = await response.json();
-      setRestaurants(Array.isArray(data.items) ? data.items : []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load restaurants.');
-      setRestaurants([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void loadRestaurants('', '');
-  }, []);
-
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSearched(true);
-    void loadRestaurants(query, location);
-  }
-
-  return (
-    <main className="shell">
-      <nav className="nav">
-        <a className="brand" href="#home">BITEWAY<span>.</span></a>
-        <div className="navActions"><span className="locationLabel">Delivering across your area</span><button className="login" type="button">Sign in</button></div>
-      </nav>
-      <section className="hero" id="home">
-        <p className="eyebrow">GOOD FOOD. GOOD MOOD.</p>
-        <h1>Your next favourite<br /><span>meal is closer.</span></h1>
-        <p className="sub">Discover restaurants and dishes around your delivery location.</p>
-        <form className="search" onSubmit={handleSearch}>
-          <span aria-hidden="true">⌕</span>
-          <input aria-label="Search restaurants or dishes" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search restaurants or dishes" />
-          <input className="locationInput" aria-label="City or PIN code" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City / PIN code" />
-          <button type="submit">Search</button>
-        </form>
-      </section>
-      <section className="section">
-        <div className="sectionHead"><div><p className="eyebrow">FIND YOUR CRAVING</p><h2>Explore categories</h2></div></div>
-        <div className="categories">{categories.map((item, i) => <div className="category" key={item}><div className="categoryIcon">{categoryIcons[i]}</div><strong>{item}</strong></div>)}</div>
-      </section>
-      <section className="restaurantsSection">
-        <div className="sectionHead"><div><p className="eyebrow">FRESH FROM YOUR NEIGHBOURHOOD</p><h2>Restaurants near you</h2></div><span className="resultCount">{restaurants.length} found</span></div>
-        {loading ? <div className="statusState">Finding restaurants…</div> : error ? <div className="statusState errorState">{error}<button type="button" onClick={() => void loadRestaurants()}>Try again</button></div> : restaurants.length ? (
-          <div className="restaurantGrid">{restaurants.map((restaurant) => (
-            <article className="restaurantCard" key={restaurant.id}>
-              <div className="restaurantArt"><span>✦</span><small>BITEWAY</small></div>
-              <div className="restaurantInfo">
-                <div className="restaurantTitle"><h3>{restaurant.name}</h3><span className="openDot">●</span></div>
-                <p>{restaurant.description || (restaurant.cuisineTypes || []).join(' · ') || 'Restaurant'}</p>
-                <div className="restaurantMeta"><span>{(restaurant.cuisineTypes || []).slice(0, 3).join(' · ') || 'Local favourites'}</span><span>{restaurant.city}</span></div>
-              </div>
-            </article>
-          ))}</div>
-        ) : <div className="emptyState"><div className="emptyIcon">✦</div><h2>{searched ? 'No matching restaurants yet.' : 'Good things are cooking.'}</h2><p>{searched ? 'Try another restaurant name, cuisine, city or PIN code.' : 'Approved restaurants will appear here as they join Biteway.'}</p></div>}
-      </section>
-      <footer>© {new Date().getFullYear()} Biteway. Your food. Your way.</footer>
-    </main>
-  );
+import {FormEvent,useEffect,useMemo,useState} from 'react';
+import {initializeApp,getApps} from 'firebase/app';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,GoogleAuthProvider,signInWithPopup,sendEmailVerification,signOut,User} from 'firebase/auth';
+type Restaurant={id:string;name:string;slug:string;description:string|null;cuisineTypes:string[];city:string;state:string;postalCode:string};
+type MenuItem={id:string;name:string;description:string|null;pricePaise:number;isVegetarian:boolean;imageUrl:string|null};
+const firebaseApp=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",appId:"1:517912:web:biteway"});
+const auth=getAuth(firebaseApp);
+const api=async(path:string,token:string,method='GET',body?:unknown)=>{const r=await fetch('/api/v1/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d;};
+const categories=['Biryani','Pizza','Burgers','South Indian','Desserts','Healthy'],icons=['🍛','🍕','🍔','🥘','🍰','🥗'];
+const field={width:'100%',padding:12,borderRadius:10,border:'1px solid #393939',background:'#151515',color:'#fff',margin:'5px 0 12px'};
+const btn={padding:'11px 16px',borderRadius:10,border:0,background:'#ff6b35',color:'#151515',fontWeight:800,cursor:'pointer' as const};
+export default function HomePage(){
+ const [query,setQuery]=useState(''),[location,setLocation]=useState(''),[restaurants,setRestaurants]=useState<Restaurant[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[selected,setSelected]=useState<Restaurant|null>(null),[menu,setMenu]=useState<any[]>([]),[cart,setCart]=useState<Record<string,{item:MenuItem;quantity:number}>>({});
+ const [user,setUser]=useState<User|null>(null),[token,setToken]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[authMode,setAuthMode]=useState<'login'|'register'>('login'),[showAuth,setShowAuth]=useState(false),[notice,setNotice]=useState('');
+ const [addresses,setAddresses]=useState<any[]>([]),[addressId,setAddressId]=useState(''),[address,setAddress]=useState({recipientName:'',phone:'',addressLine:'',locality:'',city:'',state:'Andhra Pradesh',postalCode:'',label:'Home'}),[orders,setOrders]=useState<any[]>([]);
+ const cartItems=Object.values(cart),subtotal=cartItems.reduce((s,x)=>s+x.item.pricePaise*x.quantity,0);
+ async function loadRestaurants(q=query,place=location){setLoading(true);setError('');const p=new URLSearchParams();if(q.trim())p.set('q',q.trim());if(/^\d{6}$/.test(place.trim()))p.set('postalCode',place.trim());else if(place.trim())p.set('city',place.trim());p.set('limit','30');try{const r=await fetch('/api/v1/restaurants?'+p.toString(),{cache:'no-store'});if(!r.ok)throw Error('Restaurant service is unavailable.');const d=await r.json();setRestaurants(d.items||[]);}catch(e:any){setError(e.message);setRestaurants([]);}finally{setLoading(false);}}
+ async function loadAccount(t:string){try{const [a,o]=await Promise.all([api('addresses',t),api('orders',t)]);setAddresses(a.items||[]);setOrders(o.items||[]);if(a.items?.length){setAddressId(a.items[0].id);}}catch(e:any){setNotice(e.message);}}
+ useEffect(()=>{void loadRestaurants('','');const unsub=onAuthStateChanged(auth,async u=>{setUser(u);if(u){const t=await u.getIdToken(true);setToken(t);try{await api('auth/firebase/session',t,'POST',{idToken:t});await loadAccount(t);}catch(e:any){if(!u.emailVerified){try{await api('auth/email/verification',t,'POST');setNotice('Please verify your email. A secure verification link was sent. Then sign in again.');}catch(err:any){setNotice(err.message);}}else setNotice(e.message);}}else{setToken('');setAddresses([]);setOrders([]);}});return()=>unsub();},[]);
+ async function openRestaurant(r:Restaurant){setSelected(r);setMenu([]);try{const d=await fetch('/api/v1/restaurants/'+r.id+'/menu');const j=await d.json();if(!d.ok)throw Error(j.error||'Menu unavailable');setMenu(j.categories||[]);}catch(e:any){setNotice(e.message);}}
+ function add(item:MenuItem){setCart(s=>({...s,[item.id]:{item,quantity:(s[item.id]?.quantity||0)+1}}));}
+ async function authSubmit(e:FormEvent){e.preventDefault();setNotice('');try{if(authMode==='register'){const c=await createUserWithEmailAndPassword(auth,email,password);await sendEmailVerification(c.user);setNotice('Account created. Verify your email before ordering.');}else{await signInWithEmailAndPassword(auth,email,password);}}catch(e:any){setNotice(e.message);}}
+ async function refreshToken(){const t=await auth.currentUser?.getIdToken(true);if(!t)throw Error('Sign in first.');if(!auth.currentUser?.emailVerified)throw Error('Verify your email before placing an order.');setToken(t);return t;}
+ async function saveAddress(){const t=await refreshToken();const d=await api('addresses',t,'POST',address);setAddresses(s=>[d,...s]);setAddressId(d.id);setNotice('Delivery address saved.');}
+ async function checkout(){if(!user){setShowAuth(true);return;}const t=await refreshToken();if(!addressId)throw Error('Add and select a delivery address.');const result=await api('orders',t,'POST',{addressId,paymentMethod:'cash_on_delivery',items:cartItems.map(x=>({menuItemId:x.item.id,quantity:x.quantity}))});setCart({});setOrders(s=>[result.order,...s]);setNotice('Order placed successfully. Order #'+result.order.orderNumber);}
+ const authBox=<section style={{background:'#1b1b1b',padding:20,borderRadius:16,margin:'16px 0'}}><h2>{authMode==='login'?'Sign in to Biteway':'Create your account'}</h2><form onSubmit={authSubmit}><input style={field} type="email" placeholder="Email address" required value={email} onChange={e=>setEmail(e.target.value)}/><input style={field} type="password" placeholder="Password (6+ characters)" required minLength={6} value={password} onChange={e=>setPassword(e.target.value)}/><button style={btn}>{authMode==='login'?'Sign in':'Create account'}</button></form><p><button style={{...btn,background:'#eee'}} onClick={()=>signInWithPopup(auth,new GoogleAuthProvider())}>Continue with Google</button></p><button onClick={()=>setAuthMode(authMode==='login'?'register':'login')} style={{background:'none',border:0,color:'#ff9a70'}}>{authMode==='login'?'Create account':'Already have an account? Sign in'}</button></section>;
+ return <main className="shell">
+ <nav className="nav"><a className="brand" href="#home">BITEWAY<span>.</span></a><div className="navActions"><span className="locationLabel">{user?user.email:'Good food. Good mood.'}</span>{user?<button className="login" onClick={()=>signOut(auth)}>Sign out</button>:<button className="login" onClick={()=>setShowAuth(!showAuth)}>Sign in</button>}</div></nav>
+ {notice&&<div style={{padding:14,background:'#292019',borderRadius:10,margin:'12px 0'}}>{notice}</div>}
+ {showAuth&&authBox}
+ <section className="hero" id="home"><p className="eyebrow">GOOD FOOD. GOOD MOOD.</p><h1>Your next favourite<br/><span>meal is closer.</span></h1><p className="sub">Discover restaurants and dishes around your delivery location.</p><form className="search" onSubmit={e=>{e.preventDefault();void loadRestaurants(query,location);}}><span>⌕</span><input aria-label="Search restaurants" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search restaurants or dishes"/><input className="locationInput" aria-label="City or PIN code" value={location} onChange={e=>setLocation(e.target.value)} placeholder="City / PIN code"/><button type="submit">Search</button></form></section>
+ <section className="section"><div className="sectionHead"><div><p className="eyebrow">FIND YOUR CRAVING</p><h2>Explore categories</h2></div></div><div className="categories">{categories.map((x,i)=><button className="category" key={x} onClick={()=>{setQuery(x);void loadRestaurants(x,location);}}><div className="categoryIcon">{icons[i]}</div><strong>{x}</strong></button>)}</div></section>
+ <section className="restaurantsSection"><div className="sectionHead"><div><p className="eyebrow">FRESH FROM YOUR NEIGHBOURHOOD</p><h2>Restaurants near you</h2></div><span className="resultCount">{restaurants.length} found</span></div>{loading?<div className="statusState">Finding restaurants…</div>:error?<div className="statusState errorState">{error}<button onClick={()=>void loadRestaurants()}>Try again</button></div>:restaurants.length?<div className="restaurantGrid">{restaurants.map(r=><button className="restaurantCard" key={r.id} onClick={()=>void openRestaurant(r)} style={{textAlign:'left',cursor:'pointer'}}><div className="restaurantArt"><span>✦</span><small>BITEWAY</small></div><div className="restaurantInfo"><div className="restaurantTitle"><h3>{r.name}</h3><span className="openDot">●</span></div><p>{r.description||(r.cuisineTypes||[]).join(' · ')||'Restaurant'}</p><div className="restaurantMeta"><span>{(r.cuisineTypes||[]).slice(0,3).join(' · ')||'Local favourites'}</span><span>{r.city}</span></div></div></button>)}</div>:<div className="emptyState"><div className="emptyIcon">✦</div><h2>Good things are cooking.</h2><p>Approved restaurants will appear here as they join Biteway.</p></div>}</section>
+ {selected&&<section style={{margin:'28px 0',padding:22,background:'#1b1b1b',borderRadius:18}}><button onClick={()=>setSelected(null)} style={{...btn,background:'#333',color:'#fff'}}>← Back</button><h2 style={{fontSize:28}}>{selected.name} menu</h2>{menu.map((cat:any)=><div key={cat.id}><h3 style={{color:'#ff9a70'}}>{cat.name}</h3>{(cat.items||[]).map((item:MenuItem)=><div key={item.id} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'12px 0',borderBottom:'1px solid #333'}}><div><b>{item.name}</b><p style={{color:'#aaa',margin:4}}>{item.description}</p>₹{(item.pricePaise/100).toFixed(2)}</div><button style={btn} onClick={()=>add(item)}>Add</button></div>)}</div>)}</section>}
+ <section style={{margin:'28px 0',padding:22,background:'#1b1b1b',borderRadius:18}}><h2>Your cart · ₹{(subtotal/100).toFixed(2)}</h2>{cartItems.map(x=><p key={x.item.id}>{x.item.name} × {x.quantity} <button onClick={()=>setCart(s=>({...s,[x.item.id]:{...x,quantity:Math.max(0,x.quantity-1)}}))} style={{marginLeft:8}}>−</button></p>)}{cartItems.length>0&&<><h3>Delivery address</h3>{user&&addresses.map(a=><label key={a.id} style={{display:'block',padding:6}}><input type="radio" checked={addressId===a.id} onChange={()=>setAddressId(a.id)}/> {a.label}: {a.addressLine}, {a.city} - {a.postalCode}</label>)}{user&&<details><summary>Add a new address</summary>{Object.entries(address).map(([k,v])=><label key={k} style={{display:'block',marginTop:8}}>{k.replace(/[A-Z]/g,' $&')}<input style={field} required value={v} onChange={e=>setAddress(s=>({...s,[k]:e.target.value}))}/></label>)}<button style={btn} onClick={()=>void saveAddress().catch(e=>setNotice(e.message))}>Save address</button></details>}<p style={{color:'#aaa'}}>Payment: Cash on delivery (COD)</p><button style={btn} onClick={()=>void checkout().catch(e=>setNotice(e.message))}>Place order · ₹{(subtotal/100).toFixed(2)}</button></>}</section>
+ {user&&<section style={{margin:'28px 0',padding:22,background:'#1b1b1b',borderRadius:18}}><h2>Your orders</h2>{orders.map((o:any)=><p key={o.id}>#{o.orderNumber||o.order_number} · {o.status} · ₹{((o.totalPaise||o.total_paise||0)/100).toFixed(2)}</p>)}</section>}
+ <footer>© {new Date().getFullYear()} Biteway. Your food. Your way.</footer></main>;
 }
