@@ -1,10 +1,15 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { AwsClient } from 'aws4fetch';
 
 type Bindings = {
   BITEWAY_DB: D1Database;
-  BITEWAY_MEDIA: R2Bucket;
+  B2_ENDPOINT: string;
+  B2_REGION: string;
+  B2_BUCKET: string;
+  B2_KEY_ID: string;
+  B2_APPLICATION_KEY: string;
   FIREBASE_PROJECT_ID: string;
   FIREBASE_WEB_API_KEY: string;
   SENDVANTA_API_KEY: string;
@@ -126,7 +131,7 @@ async function firebaseActionLink(env: Bindings, body: Record<string, unknown>) 
   return data.oobLink as string;
 }
 
-app.get('/api/v1/health', (c) => c.json({ status: 'ok', service: 'biteway-api', storage: 'cloudflare-d1-r2', timestamp: new Date().toISOString() }));
+app.get('/api/v1/health', (c) => c.json({ status: 'ok', service: 'biteway-api', storage: 'backblaze-b2', timestamp: new Date().toISOString() }));
 
 app.post('/api/v1/auth/firebase/session', async (c) => {
   try {
@@ -252,6 +257,24 @@ app.get('/api/v1/restaurants/:id/menu', async (c) => {
   });
 });
 
+function b2Client(env: Bindings) {
+  if (!env.B2_ENDPOINT || !env.B2_REGION || !env.B2_BUCKET || !env.B2_KEY_ID || !env.B2_APPLICATION_KEY) {
+    throw new Error('Backblaze B2 storage is not configured.');
+  }
+  return new AwsClient({
+    accessKeyId: env.B2_KEY_ID,
+    secretAccessKey: env.B2_APPLICATION_KEY,
+    service: 's3',
+    region: env.B2_REGION,
+  });
+}
+
+function b2ObjectUrl(env: Bindings, key: string) {
+  const endpoint = new URL(env.B2_ENDPOINT);
+  const encodedKey = key.split('/').map((part) => encodeURIComponent(part)).join('/');
+  return `https://${env.B2_BUCKET}.${endpoint.host}/${encodedKey}`;
+}
+
 app.post('/api/v1/storage/images', async (c) => {
   const claims = await requireFirebase(c);
   if (!claims) return jsonError(c, 401, 'Sign in before uploading an image.');
@@ -265,23 +288,54 @@ app.post('/api/v1/storage/images', async (c) => {
   if (body.byteLength === 0 || body.byteLength > 10 * 1024 * 1024) return jsonError(c, 413, 'Image must be between 1 byte and 10 MB.');
   const uid = String(claims.user_id || claims.sub);
   const key = `images/${uid}/${crypto.randomUUID()}.${extension}`;
-  await c.env.BITEWAY_MEDIA.put(key, body, {
-    httpMetadata: { contentType, cacheControl: 'public, max-age=31536000, immutable' },
-    customMetadata: { ownerUid: uid },
-  });
-  return c.json({ key, url: `/api/v1/storage/images/${key}`, contentType, size: body.byteLength }, 201);
+  try {
+    const response = await b2Client(c.env).fetch(b2ObjectUrl(c.env, key), {
+      method: 'PUT',
+      headers: {
+        'Content-Type': contentType.split(';')[0].trim().toLowerCase(),
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'x-amz-meta-owner-uid': uid,
+      },
+      body,
+    });
+    if (!response.ok) {
+      console.error('Backblaze B2 upload failed:', response.status, await response.text());
+      return jsonError(c, 502, 'Image storage upload failed.');
+    }
+  } catch (error) {
+    console.error('Backblaze B2 upload error:', error instanceof Error ? error.message : 'unknown');
+    return jsonError(c, 503, 'Image storage is temporarily unavailable.');
+  }
+  return c.json({ key, url: `/api/v1/storage/images/${key}`, contentType: contentType.split(';')[0].trim().toLowerCase(), size: body.byteLength }, 201);
 });
 
 app.get('/api/v1/storage/images/*', async (c) => {
   const key = c.req.path.replace('/api/v1/storage/images/', '');
-  if (!key || key.includes('..') || key.startsWith('/')) return jsonError(c, 400, 'Invalid image key.');
-  const object = await c.env.BITEWAY_MEDIA.get(key);
-  if (!object) return jsonError(c, 404, 'Image not found.');
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set('etag', object.httpEtag);
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
-  return new Response(object.body, { headers });
+  if (!key || key.split('/').some((part) => part === '..' || part === '.')) return jsonError(c, 400, 'Invalid image key.');
+  try {
+    const headers = new Headers();
+    const range = c.req.header('Range');
+    if (range) headers.set('Range', range);
+    const response = await b2Client(c.env).fetch(b2ObjectUrl(c.env, key), {
+      method: 'GET',
+      headers,
+    });
+    if (response.status === 404) return jsonError(c, 404, 'Image not found.');
+    if (!response.ok) {
+      console.error('Backblaze B2 download failed:', response.status);
+      return jsonError(c, 502, 'Image storage request failed.');
+    }
+    const responseHeaders = new Headers();
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag']) {
+      const value = response.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    responseHeaders.set('cache-control', 'public, max-age=31536000, immutable');
+    return new Response(response.body, { status: response.status, headers: responseHeaders });
+  } catch (error) {
+    console.error('Backblaze B2 download error:', error instanceof Error ? error.message : 'unknown');
+    return jsonError(c, 503, 'Image storage is temporarily unavailable.');
+  }
 });
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
