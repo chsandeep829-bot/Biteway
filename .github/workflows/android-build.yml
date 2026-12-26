@@ -38,14 +38,95 @@ jobs:
           rm -rf test
           sed -i 's/android:label="[^"]*"/android:label="${{ matrix.app.label }}"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || sed -i '/<manifest /a\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+      - name: Configure shared Biteway release signing
+        working-directory: apps/${{ matrix.app.name }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          python3 - <<'PY'
+          import base64, os, pathlib, re, sys
+
+          app_dir = pathlib.Path("android/app")
+          keystore = app_dir / "release-keystore.jks"
+          try:
+              raw = base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"], validate=True)
+          except Exception as exc:
+              raise SystemExit(f"ANDROID_KEYSTORE_BASE64 is not valid Base64: {exc}")
+          if not raw:
+              raise SystemExit("Decoded release keystore is empty")
+          keystore.write_bytes(raw)
+
+          kts = app_dir / "build.gradle.kts"
+          groovy = app_dir / "build.gradle"
+          gradle = kts if kts.exists() else groovy if groovy.exists() else None
+          if gradle is None:
+              raise SystemExit("Could not find generated android/app Gradle build file")
+
+          source = gradle.read_text()
+          if kts.exists():
+              signing = '''
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("release-keystore.jks")
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          '''
+              source = source.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              source, count = re.subn(
+                  r'signingConfig\\s*=\\s*signingConfigs\\.getByName\\("debug"\\)',
+                  'signingConfig = signingConfigs.getByName("release")',
+                  source,
+                  count=1,
+              )
+          else:
+              signing = '''
+              signingConfigs {
+                  release {
+                      storeFile file('release-keystore.jks')
+                      storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                      keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                      keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+                  }
+              }
+          '''
+              source = source.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              source, count = re.subn(
+                  r'signingConfig\\s+signingConfigs\\.debug',
+                  'signingConfig signingConfigs.release',
+                  source,
+                  count=1,
+              )
+          if count != 1:
+              raise SystemExit("Could not replace Flutter's default debug signing configuration")
+          gradle.write_text(source)
+          print(f"Configured shared release signing in {gradle}")
+          PY
+          keytool -list -keystore android/app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
       - name: Install Flutter dependencies
         working-directory: apps/${{ matrix.app.name }}
         run: flutter pub get
       - name: Analyze Flutter app
         working-directory: apps/${{ matrix.app.name }}
         run: flutter analyze --no-pub --no-fatal-infos
-      - name: Build release APK
+      - name: Build signed release APK
         working-directory: apps/${{ matrix.app.name }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
