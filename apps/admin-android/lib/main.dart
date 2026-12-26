@@ -1,0 +1,28 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+void main()=>runApp(const App());
+class App extends StatelessWidget{const App({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Admin',theme:ThemeData.dark(useMaterial3:true),home:const Home());}
+class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_HomeState();}
+class _HomeState extends State<Home>{
+ static const base='https://admin.s-d.us.ci/api/v1/ops',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU',store=FlutterSecureStorage();
+ String? token;String message='';bool busy=false;Map overview={};List restaurants=[],partners=[],orders=[];
+ final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
+ Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{})));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
+ Future<void> login()async{final r=await http.post(Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$key'),headers:{'Content-Type':'application/json'},body:jsonEncode({'email':email.text,'password':password.text,'returnSecureToken':true}));final d=jsonDecode(r.body);if(r.statusCode!=200)throw Exception(d['error']['message']);token=d['idToken'];await store.write(key:'bw_admin_token',value:token);await refresh();}
+ Future<void> refresh()async{final a=await api('/admin/overview'),b=await api('/admin/restaurants'),c=await api('/admin/delivery'),d=await api('/admin/orders');overview=a;restaurants=b['items']??[];partners=c['items']??[];orders=d['items']??[];if(mounted)setState((){});}
+ Future<void> restore()async{token=await store.read(key:'bw_admin_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_admin_token');}}if(mounted)setState((){});}
+ @override void initState(){super.initState();restore();}
+ Future<void> act(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();message='Updated.';}catch(e){message=e.toString();}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
+ Widget field(String label,TextEditingController c,{bool secret=false})=>TextField(controller:c,obscureText:secret,decoration:InputDecoration(labelText:label));
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(16),children:[const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
+ if(token==null)...[field('Admin email',email),field('Password',password,secret:true),FilledButton(onPressed:busy?null:()=>act(login),child:const Text('Sign in'))]
+ else...[
+ Wrap(children:overview.entries.map((e)=>Chip(label:Text('${e.key}: ${e.value}'))).toList()),
+ const Text('Restaurant approvals'),for(final r in restaurants.where((x)=>x['status']=='pending'))ListTile(title:Text(r['name']),subtitle:Text(r['city']),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','rejected')),icon:const Icon(Icons.close))])),
+ const Text('Delivery approvals'),for(final p in partners.where((x)=>x['status']=='pending'))ListTile(title:Text(p['fullName']),subtitle:Text(p['phone']),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','rejected')),icon:const Icon(Icons.close))])),
+ const Text('Orders'),field('Approved online partner user ID',partnerId),for(final o in orders)ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text(o['status']),trailing:o['status']=='ready_for_pickup'?IconButton(onPressed:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),icon:const Icon(Icons.local_shipping)):null)
+ ]]));
+}
