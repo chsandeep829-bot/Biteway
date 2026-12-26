@@ -1,0 +1,17 @@
+name = "biteway-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+
+[vars]
+FIREBASE_PROJECT_ID = "sandeep-auth-517912"
+CORS_ORIGINS = "http://localhost:3001"
+
+[[d1_databases]]
+binding = "BITEWAY_DB"
+database_name = "biteway"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "BITEWAY_MEDIA"
+bucket_name = "biteway-media"
