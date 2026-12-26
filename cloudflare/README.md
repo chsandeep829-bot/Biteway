@@ -17,6 +17,8 @@ The GitHub Actions workflow creates the D1 database and R2 bucket if missing, ap
 - `SENDVANTA_API_KEY`
 - `FIREBASE_WEB_API_KEY` (Firebase Web API key; it is not a service-account private key)
 
+Before the first deployment, enable **R2** for the Cloudflare account in the Cloudflare Dashboard. The R2 API currently reports that R2 must be enabled in the dashboard; the deployment workflow will then create the `biteway-media` bucket in the APAC region. The D1 database `biteway` has already been created in APAC.
+
 The Worker uses `FIREBASE_PROJECT_ID` from `wrangler.toml`. Do not put Firebase service-account JSON in the Worker: this Worker validates Firebase JWTs directly.
 
 ## Local development
