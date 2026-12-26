@@ -1,10 +1,26 @@
-const areas = ['Customers','Restaurants','Delivery partners','Orders','Payments & refunds','Service areas'];
-export default function AdminHome() {
-  return <main style={{minHeight:'100vh',background:'#101010',color:'#f7f4ef',fontFamily:'Arial,sans-serif',padding:'40px 6vw'}}>
-    <p style={{color:'#ff6b35',letterSpacing:3,fontWeight:800}}>BITEWAY CONTROL</p><h1 style={{fontSize:48}}>Platform overview</h1>
-    <p style={{color:'#aaa'}}>Operations workspace foundation. Access control and live metrics must be connected before production use.</p>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:14,marginTop:30}}>
-      {areas.map((area)=><section key={area} style={{background:'#1b1b1b',border:'1px solid #333',borderRadius:16,padding:22}}><h2 style={{fontSize:19}}>{area}</h2><p style={{color:'#999',fontSize:14}}>Module planned</p></section>)}
-    </div>
-  </main>;
+"use client";
+import {useEffect,useState,FormEvent} from 'react';
+import {initializeApp,getApps} from 'firebase/app';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,GoogleAuthProvider,signInWithPopup,signOut,User} from 'firebase/auth';
+const app=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",appId:"1:517912:web:biteway"});
+const auth=getAuth(app);
+const api=async(p:string,t:string,m='GET',b?:unknown)=>{const r=await fetch('/api/v1/ops'+p,{method:m,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d;};
+const btn={background:'#ff6b35',color:'#111',border:0,borderRadius:9,padding:'10px 14px',fontWeight:800,cursor:'pointer' as const};
+const panel={background:'#1b1b1b',border:'1px solid #333',borderRadius:16,padding:20};
+export default function AdminHome(){
+ const [user,setUser]=useState<User|null>(null),[token,setToken]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState(''),[overview,setOverview]=useState<any>(null),[restaurants,setRestaurants]=useState<any[]>([]),[delivery,setDelivery]=useState<any[]>([]),[orders,setOrders]=useState<any[]>([]),[partner,setPartner]=useState('');
+ async function refresh(t:string){try{const [o,r,d,ord]=await Promise.all([api('/admin/overview',t),api('/admin/restaurants',t),api('/admin/delivery',t),api('/admin/orders',t)]);setOverview(o);setRestaurants(r.items||[]);setDelivery(d.items||[]);setOrders(ord.items||[]);}catch(e:any){setMessage(e.message);}}
+ useEffect(()=>onAuthStateChanged(auth,async u=>{setUser(u);if(u){const t=await u.getIdToken();setToken(t);await refresh(t);}}),[]);
+ async function run(fn:()=>Promise<any>){setMessage('');try{await fn();setMessage('Action completed.');await refresh(token);}catch(e:any){setMessage(e.message);}}
+ async function login(e:FormEvent){e.preventDefault();try{await signInWithEmailAndPassword(auth,email,password);}catch(e:any){setMessage(e.message);}}
+ return <main style={{minHeight:'100vh',background:'#101010',color:'#f7f4ef',fontFamily:'Arial,sans-serif',padding:'30px 5vw'}}><header style={{display:'flex',justifyContent:'space-between',maxWidth:1200,margin:'auto'}}><b style={{color:'#ff6b35',letterSpacing:3}}>BITEWAY CONTROL</b>{user&&<button style={btn} onClick={()=>signOut(auth)}>Sign out</button>}</header><section style={{maxWidth:1200,margin:'44px auto'}}><p style={{color:'#ff6b35',fontWeight:800}}>PLATFORM ADMINISTRATION</p><h1 style={{fontSize:'clamp(34px,6vw,58px)'}}>Operations dashboard</h1>{message&&<p style={{padding:14,background:'#292019',borderRadius:10}}>{message}</p>}
+ {!user?<section style={{...panel,maxWidth:440}}><h2>Administrator sign in</h2><form onSubmit={login}><input required type="email" placeholder="Admin email" value={email} onChange={e=>setEmail(e.target.value)} style={{width:'100%',padding:13,margin:'8px 0',background:'#111',color:'#fff',border:'1px solid #444',borderRadius:9}}/><input required type="password" placeholder="Password" value={password} onChange={e=>setPassword(e.target.value)} style={{width:'100%',padding:13,margin:'8px 0',background:'#111',color:'#fff',border:'1px solid #444',borderRadius:9}}/><button style={btn}>Sign in</button></form><p><button style={{...btn,background:'#eee'}} onClick={()=>signInWithPopup(auth,new GoogleAuthProvider())}>Continue with Google</button></p></section>:
+ overview&&<><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:12,margin:'24px 0'}}>{Object.entries(overview).map(([k,v])=><div key={k} style={panel}><p style={{color:'#aaa',fontSize:13}}>{k.replace(/[A-Z]/g,' $&')}</p><b style={{fontSize:30}}>{String(v)}</b></div>)}</div>
+ <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(300px,1fr))',gap:16}}>
+ <section style={panel}><h2>Restaurant applications</h2>{restaurants.map(r=><div key={r.id} style={{padding:'12px 0',borderBottom:'1px solid #333'}}><b>{r.name}</b><p style={{color:'#aaa'}}>{r.city} · {r.postalCode} · {r.status}</p>{r.status==='pending'&&<div style={{display:'flex',gap:8}}><button style={btn} onClick={()=>void run(()=>api('/admin/restaurants/'+r.id+'/decision',token,'POST',{status:'approved'}))}>Approve</button><button style={{...btn,background:'#555',color:'#fff'}} onClick={()=>void run(()=>api('/admin/restaurants/'+r.id+'/decision',token,'POST',{status:'rejected'}))}>Reject</button></div>}</div>)}</section>
+ <section style={panel}><h2>Delivery partner applications</h2>{delivery.map(d=><div key={d.userId} style={{padding:'12px 0',borderBottom:'1px solid #333'}}><b>{d.fullName}</b><p style={{color:'#aaa'}}>{d.phone} · {d.vehicleType} · {d.status}</p>{d.status==='pending'&&<div style={{display:'flex',gap:8}}><button style={btn} onClick={()=>void run(()=>api('/admin/delivery/'+d.userId+'/decision',token,'POST',{status:'approved'}))}>Approve</button><button style={{...btn,background:'#555',color:'#fff'}} onClick={()=>void run(()=>api('/admin/delivery/'+d.userId+'/decision',token,'POST',{status:'rejected'}))}>Reject</button></div>}</div>)}</section>
+ </div>
+ <section style={{...panel,marginTop:16}}><h2>Orders & delivery assignment</h2><label style={{color:'#aaa'}}>Approved online delivery partner user ID<input value={partner} onChange={e=>setPartner(e.target.value)} placeholder="Paste partner user ID" style={{display:'block',width:'100%',maxWidth:420,padding:12,background:'#111',color:'#fff',border:'1px solid #444',borderRadius:9,margin:'8px 0 16px'}}/></label>{orders.map(o=><div key={o.id} style={{padding:12,borderBottom:'1px solid #333',display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><span>#{o.orderNumber} · {o.restaurantName} · ₹{(o.totalPaise/100).toFixed(2)} · {o.status}</span>{o.status==='ready_for_pickup'&&<button style={btn} onClick={()=>void run(()=>api('/admin/orders/'+o.id+'/assign',token,'POST',{deliveryPartnerId:partner}))}>Assign delivery</button>}</div>)}</section>
+ </>}
+ </section></main>;
 }
