@@ -40,6 +40,10 @@ Restaurant discovery returns approved restaurants only. Results are empty until 
 
 Database migrations are in `database/migrations`. Apply them with `psql` or a migration runner. TypeORM schema synchronization is disabled.
 
+## Authentication
+
+Biteway uses Firebase Authentication for Email/Password and Google sign-in. Phone OTP has been removed. See [authentication setup](docs/authentication.md). Apply `database/migrations/002_firebase_auth.sql` after the initial marketplace migration. Sendvanta is the planned delivery service for verification and password-reset emails; its adapter awaits the API contract and credentials from the project owner.
+
 ## Security notes
 - Never commit real credentials, API keys, OTPs, payment secrets or customer data.
 - Keep payment verification server-side and verify provider webhook signatures.
