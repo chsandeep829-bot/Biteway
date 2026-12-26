@@ -29,7 +29,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   static const storage = FlutterSecureStorage();
   String? token, email, selectedRestaurant;
   String notice = '';
-  bool loading = false;
+  bool loading = false, verified = false;
   List restaurants = [], categories = [], orders = [], addresses = [];
   final Map<String, Map<String, dynamic>> cart = {};
   final search = TextEditingController(), pin = TextEditingController();
@@ -49,15 +49,15 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
 
   @override
-  void initState() { super.initState(); loadRestaurants(); _restore(); }
+  void initState() { super.initState(); _restore(); }
   Future<void> _restore() async {
     final saved = await storage.read(key:'biteway_id_token');
-    if (saved != null) { token=saved; try { await request('/auth/me'); await loadAccount(); } catch (_) { token=null; await storage.delete(key:'biteway_id_token'); } if(mounted)setState((){}); }
+    if (saved != null) { token=saved; try { await request('/auth/me'); verified=true; await loadAccount(); await loadRestaurants(); } catch (_) { token=null; verified=false; await storage.delete(key:'biteway_id_token'); } if(mounted)setState((){}); }
   }
   Future<void> loadRestaurants() async {
     setState(()=>loading=true);
     try { final q=search.text.trim(); final p=pin.text.trim(); final params=<String,String>{'limit':'40'}; if(q.isNotEmpty)params['q']=q; if(RegExp(r'^\d{6}$').hasMatch(p))params['postalCode']=p; else if(p.isNotEmpty)params['city']=p;
-      final r=await http.get(Uri.parse('$api/restaurants').replace(queryParameters:params));
+      final r=await http.get(Uri.parse('$api/restaurants').replace(queryParameters:params),headers:{'Authorization':'Bearer $token'});
       if(r.statusCode!=200)throw Exception('Restaurant service unavailable');
       final d=jsonDecode(r.body); if(mounted)setState(()=>restaurants=d['items']??[]);
     } catch(e){if(mounted)setState(()=>notice=e.toString());} finally{if(mounted)setState(()=>loading=false);}
@@ -69,8 +69,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final d=jsonDecode(r.body) as Map<String,dynamic>;
     if(r.statusCode!=200)throw Exception(d['error']?['message']??'Firebase sign-in failed');
     token=d['idToken']; email=emailValue; await storage.write(key:'biteway_id_token',value:token);
-    if(register){await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Check your email for the Biteway verification link.');}
-    else {try{await request('/auth/firebase/session',method:'POST',body:{'idToken':token});await loadAccount();}catch(_){await request('/auth/email/verification',method:'POST');setState(()=>notice='Verify your email, then sign in again.');}}
+    if(register){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Check your email for the Biteway verification link, then sign in.');}
+    else {try{await request('/auth/firebase/session',method:'POST',body:{'idToken':token});verified=true;await loadAccount();await loadRestaurants();}catch(_){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Verify your email, then sign in again.');}}
     if(mounted)setState((){});
   }
   Future<void> loadAccount() async {
@@ -78,7 +78,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     addresses=a['items']??[];orders=o['items']??[];
   }
   Future<void> openMenu(Map restaurant) async {
-    try {final r=await http.get(Uri.parse('$api/restaurants/${restaurant['id']}/menu'));final d=jsonDecode(r.body);if(r.statusCode!=200)throw Exception(d['error']??'Menu unavailable');
+    try {final r=await http.get(Uri.parse('$api/restaurants/${restaurant['id']}/menu'),headers:{'Authorization':'Bearer $token'});final d=jsonDecode(r.body);if(r.statusCode!=200)throw Exception(d['error']??'Menu unavailable');
       setState(()=>selectedRestaurant=restaurant['id']);
       if(!mounted)return;
       showModalBottomSheet(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF191919),builder:(ctx)=>SafeArea(child:DraggableScrollableSheet(expand:false,initialChildSize:.85,builder:(ctx,scroll)=>ListView(controller:scroll,padding:const EdgeInsets.all(20),children:[
@@ -131,7 +131,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar:AppBar(title:const Text('BITEWAY',style:TextStyle(color:BitewayApp.orange,fontWeight:FontWeight.w900,letterSpacing:2)),actions:[if(token==null)IconButton(onPressed:showAuth,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{token=null;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout))]),
-    body:ListView(padding:const EdgeInsets.all(18),children:[
+    body:!verified?Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Sign in to Biteway',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold)),const Text('Verify your email to browse restaurants, menus and orders.'),if(notice.isNotEmpty)Text(notice,style:const TextStyle(color:BitewayApp.orange)),const SizedBox(height:12),FilledButton(onPressed:showAuth,child:const Text('Sign in or create account'))]))):ListView(padding:const EdgeInsets.all(18),children:[
       const Text('Good food. Good mood.',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(email??'Discover meals around your delivery location.',style:const TextStyle(color:Colors.white60)),
       if(notice.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(notice,style:const TextStyle(color:BitewayApp.orange))),
       TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search restaurants or cuisine',filled:true),onSubmitted:(_)=>loadRestaurants()),
