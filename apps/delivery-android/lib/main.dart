@@ -12,7 +12,7 @@ class BitewayDeliveryApp extends StatelessWidget{
 class DeliveryHomePage extends StatefulWidget{const DeliveryHomePage({super.key});@override State<DeliveryHomePage> createState()=>_DeliveryHomePageState();}
 class _DeliveryHomePageState extends State<DeliveryHomePage>{
  static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU',storage=FlutterSecureStorage();
- String? token,email;String notice='';bool busy=false;Map? profile;List jobs=[];
+ String? token,email;bool verified=false;String notice='';bool busy=false;Map? profile;List jobs=[];
  final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
  String vehicle='bike';
  Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool auth=true})async{
@@ -27,10 +27,10 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   final r=await http.post(Uri.parse('https://identitytoolkit.googleapis.com/v1/$endpoint?key=$key'),headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailC.text.trim(),'password':passwordC.text,'returnSecureToken':true}));
   final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode!=200)throw Exception(d['error']?['message']??'Sign in failed');
   token=d['idToken'];email=emailC.text.trim();await storage.write(key:'biteway_delivery_token',value:token);
-  if(register){await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Verify your email using the link sent by Biteway.');}
+  if(register){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Verify your email using the link sent by Biteway, then sign in.');}
   else{await refresh();}
  }
- Future<void> refresh()async{await request('/auth/me');final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(mounted)setState((){});}
+ Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(mounted)setState((){});}
  Future<void> run(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();setState(()=>notice='Updated successfully.');}catch(e){setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> apply()async{await request('/ops/delivery/apply',method:'POST',body:{'fullName':name.text.trim(),'phone':phone.text.trim(),'vehicleType':vehicle,'vehicleNumber':vehicleNo.text.trim()});await refresh();}
  Future<void> online(bool value)async{await request('/ops/delivery/online',method:'POST',body:{'online':value});await refresh();}
@@ -41,7 +41,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  body:ListView(padding:const EdgeInsets.all(18),children:[
  const Text('Ready when you are.',style:TextStyle(fontSize:30,fontWeight:FontWeight.bold)),const Text('Your delivery partner workspace.',style:TextStyle(color:Colors.white60)),
  if(notice.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(notice,style:const TextStyle(color:Color(0xFFFF9A70)))),
- if(token==null)Card(child:ListTile(title:const Text('Sign in or register'),subtitle:const Text('Use your verified Firebase email account.'),trailing:FilledButton(onPressed:loginDialog,child:const Text('Continue'))))
+ if(token==null||!verified)Card(child:ListTile(title:const Text('Sign in or register'),subtitle:const Text('Use your verified Firebase email account.'),trailing:FilledButton(onPressed:loginDialog,child:const Text('Continue'))))
  else if(profile==null)Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  const Text('Apply as delivery partner',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),input('Full name',name),input('Phone number',phone),
  DropdownButtonFormField<String>(value:vehicle,items:const [DropdownMenuItem(value:'bike',child:Text('Bike')),DropdownMenuItem(value:'scooter',child:Text('Scooter')),DropdownMenuItem(value:'bicycle',child:Text('Bicycle')),DropdownMenuItem(value:'other',child:Text('Other'))],onChanged:(v)=>setState(()=>vehicle=v??'bike'),decoration:const InputDecoration(labelText:'Vehicle type')),
