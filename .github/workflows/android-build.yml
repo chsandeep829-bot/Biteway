@@ -38,13 +38,13 @@ jobs:
           rm -rf test
           sed -i 's/android:label="[^"]*"/android:label="${{ matrix.app.label }}"/' android/app/src/main/AndroidManifest.xml
       - name: Install Flutter dependencies
-        working-directory: apps/${{ matrix.app }}
+        working-directory: apps/${{ matrix.app.name }}
         run: flutter pub get
       - name: Analyze Flutter app
-        working-directory: apps/${{ matrix.app }}
+        working-directory: apps/${{ matrix.app.name }}
         run: flutter analyze --no-pub --no-fatal-infos
       - name: Build release APK
-        working-directory: apps/${{ matrix.app }}
+        working-directory: apps/${{ matrix.app.name }}
         run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
