@@ -2,7 +2,7 @@
 import {useEffect,useState,FormEvent} from 'react';
 import {initializeApp,getApps} from 'firebase/app';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,GoogleAuthProvider,signInWithPopup,signOut,User} from 'firebase/auth';
-const app=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",storageBucket:"sandeep-auth-517912.firebasestorage.app",messagingSenderId:"984887748005",appId:"1:984887748005:web:27a0c54205fdb0569eb44c"});
+const app=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkfO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",storageBucket:"sandeep-auth-517912.firebasestorage.app",messagingSenderId:"984887748005",appId:"1:984887748005:web:27a0c54205fdb0569eb44c"});
 const auth=getAuth(app);
 const api=async(p:string,t:string,m='GET',b?:unknown)=>{const r=await fetch('/api/v1/ops'+p,{method:m,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d;};
 const btn={background:'#ff6b35',color:'#111',border:0,borderRadius:9,padding:'10px 14px',fontWeight:800,cursor:'pointer' as const};
