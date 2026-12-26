@@ -12,6 +12,5 @@ database_name = "biteway"
 database_id = "91037e5f-7f53-4df5-9c91-964281395110"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "BITEWAY_MEDIA"
-bucket_name = "biteway-media"
+# Set these as Worker secrets through GitHub Actions (never commit credentials):
+# B2_ENDPOINT, B2_REGION, B2_BUCKET, B2_KEY_ID, B2_APPLICATION_KEY
