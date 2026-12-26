@@ -127,7 +127,7 @@ ops.post('/restaurants/:id/orders/:orderId/status', async (c) => {
   if(!['accepted','preparing','ready_for_pickup','cancelled'].includes(next)) return fail(c,400,'Invalid restaurant order status.');
   const allowed:Record<string,string[]>={accepted:['placed'],preparing:['accepted'],ready_for_pickup:['preparing'],cancelled:['placed','accepted']};
   const current=await c.env.BITEWAY_DB.prepare('SELECT status FROM orders WHERE id=? AND restaurant_id=?').bind(orderId,id).first();
-  if(!current || !allowed[next].includes(current.status)) return fail(c,409,'Order status transition is not allowed.');
+  if(!current || !allowed[next].includes(String(current.status))) return fail(c,409,'Order status transition is not allowed.');
   await c.env.BITEWAY_DB.prepare("UPDATE orders SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(next,orderId).run();
   await event(c.env.BITEWAY_DB,orderId,a.id,next);
   return c.json({updated:true,status:next});
