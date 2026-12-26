@@ -1,48 +1,67 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
-void main() => runApp(const BitewayDeliveryApp());
-
-class BitewayDeliveryApp extends StatelessWidget {
-  const BitewayDeliveryApp({super.key});
-
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Biteway Delivery',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xFF101010),
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFFF6B35), brightness: Brightness.dark),
-      useMaterial3: true,
-    ),
-    home: const DeliveryHomePage(),
-  );
+void main()=>runApp(const BitewayDeliveryApp());
+class BitewayDeliveryApp extends StatelessWidget{
+ const BitewayDeliveryApp({super.key});
+ @override Widget build(BuildContext context)=>MaterialApp(title:'Biteway Delivery',debugShowCheckedModeBanner:false,
+ theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101010),colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFFFF6B35),brightness:Brightness.dark),useMaterial3:true),home:const DeliveryHomePage());
 }
-
-class DeliveryHomePage extends StatelessWidget {
-  const DeliveryHomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('BITEWAY DELIVERY', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5))),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('Ready when you are.', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      const Text('Your delivery partner workspace.', style: TextStyle(color: Colors.white60)),
-      const SizedBox(height: 24),
-      Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: const Color(0xFF202020), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0x55FF6B35))),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('GO ONLINE', style: TextStyle(color: Color(0xFFFF6B35), fontWeight: FontWeight.bold)),
-          SizedBox(height: 8),
-          Text('Delivery availability will appear here after partner verification and service-area launch.', style: TextStyle(color: Colors.white70)),
-        ]),
-      ),
-      const SizedBox(height: 24),
-      const ListTile(leading: Icon(Icons.assignment_outlined), title: Text('Assigned deliveries'), subtitle: Text('No live assignments connected yet')),
-      const ListTile(leading: Icon(Icons.account_balance_wallet_outlined), title: Text('Earnings'), subtitle: Text('Payout reporting will be added')),
-      const ListTile(leading: Icon(Icons.support_agent_outlined), title: Text('Help and safety'), subtitle: Text('Partner support tools planned')),
-    ]),
-  );
+class DeliveryHomePage extends StatefulWidget{const DeliveryHomePage({super.key});@override State<DeliveryHomePage> createState()=>_DeliveryHomePageState();}
+class _DeliveryHomePageState extends State<DeliveryHomePage>{
+ static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU',storage=FlutterSecureStorage();
+ String? token,email;String notice='';bool busy=false;Map? profile;List jobs=[];
+ final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
+ String vehicle='bike';
+ Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool auth=true})async{
+  final h=<String,String>{'Content-Type':'application/json'};if(auth&&token!=null)h['Authorization']='Bearer $token';
+  final u=Uri.parse('$api$path');final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{})));
+  final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;
+ }
+ @override void initState(){super.initState();restore();}
+ Future<void> restore()async{token=await storage.read(key:'biteway_delivery_token');if(token!=null){try{await refresh();}catch(_){token=null;await storage.delete(key:'biteway_delivery_token');}}if(mounted)setState((){});}
+ Future<void> authenticate(bool register)async{
+  final endpoint=register?'accounts:signUp':'accounts:signInWithPassword';
+  final r=await http.post(Uri.parse('https://identitytoolkit.googleapis.com/v1/$endpoint?key=$key'),headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailC.text.trim(),'password':passwordC.text,'returnSecureToken':true}));
+  final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode!=200)throw Exception(d['error']?['message']??'Sign in failed');
+  token=d['idToken'];email=emailC.text.trim();await storage.write(key:'biteway_delivery_token',value:token);
+  if(register){await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Verify your email using the link sent by Biteway.');}
+  else{await refresh();}
+ }
+ Future<void> refresh()async{await request('/auth/me');final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(mounted)setState((){});}
+ Future<void> run(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();setState(()=>notice='Updated successfully.');}catch(e){setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void> apply()async{await request('/ops/delivery/apply',method:'POST',body:{'fullName':name.text.trim(),'phone':phone.text.trim(),'vehicleType':vehicle,'vehicleNumber':vehicleNo.text.trim()});await refresh();}
+ Future<void> online(bool value)async{await request('/ops/delivery/online',method:'POST',body:{'online':value});await refresh();}
+ Future<void> updateJob(String id,String status)async{await request('/ops/delivery/jobs/$id/status',method:'POST',body:{'status':status});await refresh();}
+ void loginDialog(){showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('Delivery partner sign in'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:emailC,decoration:const InputDecoration(labelText:'Email')),TextField(controller:passwordC,obscureText:true,decoration:const InputDecoration(labelText:'Password'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),TextButton(onPressed:()async{try{await authenticate(true);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Register')),FilledButton(onPressed:()async{try{await authenticate(false);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Sign in'))]));}
+ Widget input(String label,TextEditingController c)=>TextField(controller:c,decoration:InputDecoration(labelText:label));
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY DELIVERY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:1.5)),actions:[if(token==null)IconButton(onPressed:loginDialog,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{token=null;profile=null;jobs=[];await storage.delete(key:'biteway_delivery_token');setState((){});},icon:const Icon(Icons.logout))]),
+ body:ListView(padding:const EdgeInsets.all(18),children:[
+ const Text('Ready when you are.',style:TextStyle(fontSize:30,fontWeight:FontWeight.bold)),const Text('Your delivery partner workspace.',style:TextStyle(color:Colors.white60)),
+ if(notice.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(notice,style:const TextStyle(color:Color(0xFFFF9A70)))),
+ if(token==null)Card(child:ListTile(title:const Text('Sign in or register'),subtitle:const Text('Use your verified Firebase email account.'),trailing:FilledButton(onPressed:loginDialog,child:const Text('Continue'))))
+ else if(profile==null)Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ const Text('Apply as delivery partner',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),input('Full name',name),input('Phone number',phone),
+ DropdownButtonFormField<String>(value:vehicle,items:const [DropdownMenuItem(value:'bike',child:Text('Bike')),DropdownMenuItem(value:'scooter',child:Text('Scooter')),DropdownMenuItem(value:'bicycle',child:Text('Bicycle')),DropdownMenuItem(value:'other',child:Text('Other'))],onChanged:(v)=>setState(()=>vehicle=v??'bike'),decoration:const InputDecoration(labelText:'Vehicle type')),
+ input('Vehicle registration number',vehicleNo),const SizedBox(height:12),FilledButton(onPressed:busy?null:()=>run(apply),child:const Text('Submit for verification'))
+ ])))
+ else ...[
+ Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ const Text('Partner verification',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text('Status: ${profile!['status']}',style:const TextStyle(color:Color(0xFFFF9A70))),Text('Vehicle: ${profile!['vehicleType']} · ${profile!['vehicleNumber']??''}'),
+ SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Go online'),subtitle:const Text('Receive assigned delivery jobs after approval.'),value:profile!['isOnline']==true,onChanged:profile!['status']=='approved'&&!busy?(v)=>run(()=>online(v)):null)
+ ]))),
+ const Text('Assigned deliveries',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
+ if(jobs.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('No assigned deliveries yet.',style:TextStyle(color:Colors.white60))),
+ for(final j in jobs)Card(color:const Color(0xFF1B1B1B),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Text('Order #${j['orderNumber']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),Text('Pickup: ${j['pickupAddress']}, ${j['pickupCity']}'),Text('Drop: ${j['dropAddress']}, ${j['dropCity']}'),Text('Status: ${j['status']}'),
+ const SizedBox(height:8),Wrap(spacing:8,children:[
+ if(j['status']=='assigned')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
+ if(j['status']=='accepted')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'picked_up')),child:const Text('Picked up')),
+ if(j['status']=='picked_up')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'delivered')),child:const Text('Delivered')),
+ ])
+ ])))
+ ],
+ ]));
 }
