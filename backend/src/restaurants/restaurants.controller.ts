@@ -1,4 +1,4 @@
-import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { RestaurantsService } from './restaurants.service';
 
 @Controller('restaurants')
@@ -16,7 +16,7 @@ export class RestaurantsController {
   }
 
   @Get(':id/menu')
-  async menu(@Param('id') id: string) {
+  async menu(@Param('id', new ParseUUIDPipe()) id: string) {
     const result = await this.restaurants.menu(id);
     if (!result.restaurant) throw new NotFoundException('Restaurant not found');
     return result;
