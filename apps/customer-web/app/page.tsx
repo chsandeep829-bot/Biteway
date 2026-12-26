@@ -4,7 +4,7 @@ import {initializeApp,getApps} from 'firebase/app';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,GoogleAuthProvider,signInWithPopup,signOut,User} from 'firebase/auth';
 type Restaurant={id:string;name:string;slug:string;description:string|null;cuisineTypes:string[];city:string;state:string;postalCode:string};
 type MenuItem={id:string;name:string;description:string|null;pricePaise:number;isVegetarian:boolean;imageUrl:string|null};
-const firebaseApp=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",storageBucket:"sandeep-auth-517912.firebasestorage.app",messagingSenderId:"984887748005",appId:"1:984887748005:web:27a0c54205fdb0569eb44c"});
+const firebaseApp=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkfO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",storageBucket:"sandeep-auth-517912.firebasestorage.app",messagingSenderId:"984887748005",appId:"1:984887748005:web:27a0c54205fdb0569eb44c"});
 const auth=getAuth(firebaseApp);
 const api=async(path:string,token:string,method='GET',body?:unknown)=>{const r=await fetch('/api/v1/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d;};
 const categories=['Biryani','Pizza','Burgers','South Indian','Desserts','Healthy'],icons=['🍛','🍕','🍔','🥘','🍰','🥗'];
