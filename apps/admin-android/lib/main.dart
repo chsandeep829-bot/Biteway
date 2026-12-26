@@ -48,7 +48,34 @@ class _HomeState extends State<Home>{
  String? token;String message='';bool busy=false,showPassword=false;Map overview={};List restaurants=[],partners=[],orders=[];
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
  Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{})));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
- Future<void> login()async{final r=await http.post(Uri.https('identitytoolkit.googleapis.com','/v1/accounts:signInWithPassword',{'key':key.trim()}),headers:{'Content-Type':'application/json'},body:jsonEncode({'email':email.text.trim(),'password':password.text,'returnSecureToken':true})).timeout(const Duration(seconds:25));final d=jsonDecode(r.body);if(r.statusCode!=200)throw Exception(d['error']['message']);if((d['email']??'').toString().trim().toLowerCase()!='chsandeep829@gmail.com')throw Exception('This app is private. Only chsandeep829@gmail.com is authorized.');token=d['idToken'];await store.write(key:'bw_admin_token',value:token);await refresh();}
+ static const allowedAdminEmail='chsandeep829@gmail.com';
+ Future<void> login()async{
+  final credential=await FirebaseAuth.instance.signInWithEmailAndPassword(email:email.text.trim(),password:password.text);
+  final user=credential.user;
+  if(user==null)throw Exception('Sign-in failed. Please try again.');
+  if(user.email?.trim().toLowerCase()!=allowedAdminEmail){await FirebaseAuth.instance.signOut();throw Exception('This account is not authorized to access the admin portal.');}
+  if(!user.emailVerified){await FirebaseAuth.instance.signOut();throw Exception('Please verify your email using the link sent to your inbox, then sign in again.');}
+  token=await user.getIdToken();
+  if(token==null)throw Exception('Could not create a secure session. Please try again.');
+  await store.write(key:'bw_admin_token',value:token);await refresh();
+ }
+ Future<void> resetPassword()async{
+  final address=email.text.trim();
+  if(address.isEmpty)throw Exception('Enter your email address first.');
+  await FirebaseAuth.instance.sendPasswordResetEmail(email:address);
+  message='If the account is registered, a password reset link has been sent to its inbox.';
+ }
+ Future<void> createAccount()async{
+  final address=email.text.trim().toLowerCase();
+  if(address!=allowedAdminEmail)throw Exception('This account is not authorized to access the admin portal.');
+  if(password.text.length<6)throw Exception('Use a password with at least 6 characters.');
+  final credential=await FirebaseAuth.instance.createUserWithEmailAndPassword(email:address,password:password.text);
+  final user=credential.user;
+  if(user==null)throw Exception('Account creation failed. Please try again.');
+  await user.sendEmailVerification();
+  await FirebaseAuth.instance.signOut();
+  message='Verification link sent. Verify your email, then return here to sign in.';
+ }
  Future<void> loginWithGoogle() async {
   final account = await GoogleSignIn().signIn(); if (account == null) return;
   final googleAuth = await account.authentication;
@@ -58,7 +85,7 @@ class _HomeState extends State<Home>{
   if (userEmail != 'chsandeep829@gmail.com') {
     await FirebaseAuth.instance.signOut();
     await GoogleSignIn().signOut();
-    throw Exception('This app is private. Only chsandeep829@gmail.com is authorized.');
+    throw Exception('This account is not authorized to access the admin portal.');
   }
   token = await result.user?.getIdToken();
   if (token == null) throw Exception('Google sign-in did not return a Firebase ID token.');
@@ -72,7 +99,7 @@ class _HomeState extends State<Home>{
  Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:7),child:TextField(controller:c,keyboardType:secret?TextInputType.text:TextInputType.emailAddress,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.username],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.admin_panel_settings_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(16),children:[const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.space_dashboard_rounded,title:'Biteway command centre.',subtitle:'A clear view of every operation.'),const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
- if(token==null)...[Card(color:const Color(0xFF202941),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.space_dashboard_rounded,size:68,color:Color(0xFF7185FF)),const SizedBox(height:14),const Text('Welcome back, Admin',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in to manage Biteway operations.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),field('Admin email',email),field('Password',password,secret:true),FilledButton(onPressed:busy?null:()=>act(login),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>act(loginWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google'))])))]
+ if(token==null)...[Card(color:const Color(0xFF202941),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.space_dashboard_rounded,size:68,color:Color(0xFF7185FF)),const SizedBox(height:14),const Text('Welcome back, Admin',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in to manage Biteway operations.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),field('Email address',email),field('Password',password,secret:true),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>act(resetPassword),child:const Text('Forgot password?'))),FilledButton(onPressed:busy?null:()=>act(login),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>act(loginWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),const SizedBox(height:8),TextButton.icon(onPressed:busy?null:()=>act(createAccount),icon:const Icon(Icons.person_add_alt_1),label:const Text('Create admin account'))])))]
  else...[
  Wrap(children:overview.entries.map((e)=>Chip(label:Text('${e.key}: ${e.value}'))).toList()),
  const Text('Restaurant approvals'),for(final r in restaurants.where((x)=>x['status']=='pending'))ListTile(title:Text(r['name']),subtitle:Text(r['city']),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','rejected')),icon:const Icon(Icons.close))])),
