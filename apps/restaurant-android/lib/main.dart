@@ -10,7 +10,38 @@ Future<void> main() async {
   await Firebase.initializeApp();
   runApp(const PartnerApp());
 }
-class PartnerApp extends StatelessWidget{const PartnerApp({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Partner',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101C21),useMaterial3:true).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF11A6A0),brightness:Brightness.dark)),home:const PartnerHome());}
+class PartnerApp extends StatelessWidget{const PartnerApp({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Partner',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101C21),useMaterial3:true,splashFactory:InkRipple.splashFactory,splashColor:Color(0xFF11A6A0).withOpacity(.24),highlightColor:Color(0xFF11A6A0).withOpacity(.10)).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF11A6A0),brightness:Brightness.dark)),home:const PartnerHome());}
+
+class PremiumHero extends StatelessWidget {
+  final Color accent;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  const PremiumHero({super.key,required this.accent,required this.icon,required this.title,required this.subtitle});
+  @override Widget build(BuildContext context)=>Container(
+    height:154, margin:const EdgeInsets.only(bottom:18),
+    decoration:BoxDecoration(
+      borderRadius:BorderRadius.circular(26),
+      gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent.withOpacity(.30),const Color(0xFF202735),const Color(0xFF151B27)]),
+      border:Border.all(color:accent.withOpacity(.35)),
+      boxShadow:[BoxShadow(color:accent.withOpacity(.16),blurRadius:26,offset:const Offset(0,12)),const BoxShadow(color:Colors.black38,blurRadius:12,offset:Offset(0,8))],
+    ),
+    child:Stack(children:[
+      Positioned(right:-18,top:-28,child:Container(width:138,height:138,decoration:BoxDecoration(shape:BoxShape.circle,color:accent.withOpacity(.10),boxShadow:[BoxShadow(color:accent.withOpacity(.12),blurRadius:28,spreadRadius:8)]))),
+      Positioned(right:20,top:20,child:Icon(Icons.circle,size:13,color:accent.withOpacity(.35))),
+      Positioned(right:54,bottom:18,child:Icon(Icons.circle,size:8,color:Colors.white.withOpacity(.30))),
+      Padding(padding:const EdgeInsets.all(20),child:Row(children:[
+        Container(width:92,height:104,decoration:BoxDecoration(borderRadius:BorderRadius.circular(24),gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,accent.withOpacity(.55)]),boxShadow:[BoxShadow(color:accent.withOpacity(.42),blurRadius:20,offset:const Offset(0,10)),const BoxShadow(color:Colors.black45,blurRadius:8,offset:Offset(0,7))],border:Border.all(color:Colors.white.withOpacity(.28))),
+          child:Stack(alignment:Alignment.center,children:[Positioned(top:12,right:12,child:Icon(Icons.auto_awesome,size:15,color:Colors.white.withOpacity(.8))),Icon(icon,size:54,color:Colors.white),Positioned(bottom:8,child:Container(width:40,height:4,decoration:BoxDecoration(color:Colors.white.withOpacity(.35),borderRadius:BorderRadius.circular(8))))])),
+        const SizedBox(width:18),Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(title,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w900,height:1.12)),
+          const SizedBox(height:7),Text(subtitle,style:TextStyle(fontSize:12,color:Colors.white.withOpacity(.72),height:1.25))
+        ]))
+      ]))
+    ])
+  );
+}
+
 class PartnerHome extends StatefulWidget{const PartnerHome({super.key});@override State<PartnerHome> createState()=>_PartnerHomeState();}
 class _PartnerHomeState extends State<PartnerHome>{
  static const base='https://restaurant.s-d.us.ci/api/v1',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yl-mvufkU',store=FlutterSecureStorage();
@@ -37,7 +68,7 @@ class _PartnerHomeState extends State<PartnerHome>{
  Future<void> addItem()async{await request('/restaurants/$restaurantId/menu/items',method:'POST',body:{'name':item.text,'pricePaise':(double.parse(price.text)*100).round(),'categoryId':categoryId.text.isEmpty?null:categoryId.text});}
  Future<void> setOrder(String id,String status)async{await request('/restaurants/$restaurantId/orders/$id/status',method:'POST',body:{'status':status});await refresh();}
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:6),child:TextField(controller:c,keyboardType:label=='Email'?TextInputType.emailAddress:TextInputType.text,autofillHints:label=='Email'?const [AutofillHints.email]:const [AutofillHints.password],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.email_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY PARTNER'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_partner_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(18),children:[const Text('Restaurant workspace',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),if(message.isNotEmpty)Text(message),
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY PARTNER'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_partner_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(18),children:[const PremiumHero(accent:Color(0xFF11A6A0),icon:Icons.restaurant_rounded,title:'Your kitchen. Your business.',subtitle:'Menus, orders and growth in one place.'),const Text('Restaurant workspace',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),if(message.isNotEmpty)Text(message),
  if(token==null||!verified)...[Card(color:const Color(0xFF192A30),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.restaurant_menu_rounded,size:68,color:Color(0xFF11A6A0)),const SizedBox(height:14),const Text('Welcome to Biteway Partner',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in to manage your restaurant on Biteway.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:20),field('Email',email),field('Password',password,secret:true),FilledButton(onPressed:busy?null:()=>run(()=>login(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>login(true)),child:const Text('Create partner account'))]))) ]
  else if(restaurantId==null)...[for(final r in restaurants)ListTile(title:Text(r['name']),subtitle:Text('Application: ${r['status']}')),field('Restaurant name',name),field('Phone',phone),field('FSSAI number',fssai),field('Address',address),field('City',city),field('6-digit PIN',pin),FilledButton(onPressed:busy?null:()=>run(apply),child:const Text('Apply to Biteway'))]
  else...[Text('Restaurant ID: $restaurantId'),field('Menu category',category),FilledButton(onPressed:busy?null:()=>run(addCategory),child:const Text('Add category')),field('Item name',item),field('Price in ₹',price),field('Category ID (optional)',categoryId),FilledButton(onPressed:busy?null:()=>run(addItem),child:const Text('Add menu item')),const Divider(),const Text('Orders',style:TextStyle(fontSize:20)),for(final o in orders)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('#${o['orderNumber']} · ${o['status']}'),Wrap(children:[for(final x in ['accepted','preparing','ready_for_pickup'])TextButton(onPressed:busy?null:()=>run(()=>setOrder(o['id'],x)),child:Text(x))])])))]
