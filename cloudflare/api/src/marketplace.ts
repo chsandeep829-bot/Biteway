@@ -22,7 +22,7 @@ async function actor(c: any) {
     const claims = payload as Claims;
     if (!claims.sub || !claims.email || claims.email_verified !== true) return null;
     const uid = String(claims.user_id || claims.sub);
-    let user = await c.env.BITEWAY_DB.prepare('SELECT id, role, email, status FROM users WHERE firebase_uid = ?').bind(uid).first<any>();
+    let user = await c.env.BITEWAY_DB.prepare('SELECT id, role, email, status FROM users WHERE firebase_uid = ?').bind(uid).first();
     if (!user) {
       const id = crypto.randomUUID();
       await c.env.BITEWAY_DB.prepare("INSERT INTO users (id,firebase_uid,email,full_name,role,status) VALUES (?,?,?,?,'customer','active')")
@@ -58,7 +58,7 @@ ops.post('/restaurants/apply', async (c) => {
   const address = str(b.addressLine,300), city = str(b.city,100), state = str(b.state,100), pin = str(b.postalCode,6);
   const cuisines = Array.isArray(b.cuisineTypes) ? b.cuisineTypes.slice(0,10).map((x:unknown)=>str(x,40)).filter(Boolean) : [];
   if (!name || !phone || !address || !city || !state || !/^\d{6}$/.test(pin)) return fail(c,400,'Name, phone, address, city, state and valid 6-digit PIN are required.');
-  const existing = await c.env.BITEWAY_DB.prepare("SELECT id FROM restaurants WHERE owner_user_id = ? AND status IN ('pending','approved')").bind(a.id).first<any>();
+  const existing = await c.env.BITEWAY_DB.prepare("SELECT id FROM restaurants WHERE owner_user_id = ? AND status IN ('pending','approved')").bind(a.id).first();
   if (existing) return fail(c,409,'You already have a restaurant application or approved restaurant.');
   const id=crypto.randomUUID(), slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+id.slice(0,6);
   await c.env.BITEWAY_DB.batch([
@@ -73,7 +73,7 @@ ops.post('/restaurants/apply', async (c) => {
 ops.get('/restaurants/mine', async (c) => {
   const a=c.get('actor');
   const r=await c.env.BITEWAY_DB.prepare('SELECT id,name,description,status,cuisine_types AS cuisineTypes,created_at AS createdAt FROM restaurants WHERE owner_user_id=? ORDER BY created_at DESC')
-    .bind(a.id).all<any>();
+    .bind(a.id).all();
   return c.json({items:r.results||[]});
 });
 ops.post('/restaurants/:id/menu/categories', async (c) => {
@@ -115,7 +115,7 @@ ops.get('/restaurants/:id/orders', async (c) => {
   const a=c.get('actor'), id=c.req.param('id');
   const owned=await c.env.BITEWAY_DB.prepare('SELECT id FROM restaurants WHERE id=? AND owner_user_id=?').bind(id,a.id).first();
   if(!owned) return fail(c,403,'Restaurant ownership required.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,o.created_at AS createdAt,u.full_name AS customerName FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.restaurant_id=? ORDER BY o.created_at DESC LIMIT 100').bind(id).all<any>();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,o.created_at AS createdAt,u.full_name AS customerName FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.restaurant_id=? ORDER BY o.created_at DESC LIMIT 100').bind(id).all();
   return c.json({items:r.results||[]});
 });
 ops.post('/restaurants/:id/orders/:orderId/status', async (c) => {
@@ -126,7 +126,7 @@ ops.post('/restaurants/:id/orders/:orderId/status', async (c) => {
   const next=str(b.status,32);
   if(!['accepted','preparing','ready_for_pickup','cancelled'].includes(next)) return fail(c,400,'Invalid restaurant order status.');
   const allowed:Record<string,string[]>={accepted:['placed'],preparing:['accepted'],ready_for_pickup:['preparing'],cancelled:['placed','accepted']};
-  const current=await c.env.BITEWAY_DB.prepare('SELECT status FROM orders WHERE id=? AND restaurant_id=?').bind(orderId,id).first<any>();
+  const current=await c.env.BITEWAY_DB.prepare('SELECT status FROM orders WHERE id=? AND restaurant_id=?').bind(orderId,id).first();
   if(!current || !allowed[next].includes(current.status)) return fail(c,409,'Order status transition is not allowed.');
   await c.env.BITEWAY_DB.prepare("UPDATE orders SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(next,orderId).run();
   await event(c.env.BITEWAY_DB,orderId,a.id,next);
@@ -145,7 +145,7 @@ ops.post('/delivery/apply', async (c) => {
 });
 ops.get('/delivery/me', async (c) => {
   const a=c.get('actor');
-  const profile=await c.env.BITEWAY_DB.prepare('SELECT full_name AS fullName,phone_e164 AS phone,vehicle_type AS vehicleType,vehicle_number AS vehicleNumber,status,is_online AS isOnline FROM delivery_profiles WHERE user_id=?').bind(a.id).first<any>();
+  const profile=await c.env.BITEWAY_DB.prepare('SELECT full_name AS fullName,phone_e164 AS phone,vehicle_type AS vehicleType,vehicle_number AS vehicleNumber,status,is_online AS isOnline FROM delivery_profiles WHERE user_id=?').bind(a.id).first();
   return c.json({profile:profile?{...profile,isOnline:Boolean(profile.isOnline)}:null});
 });
 ops.post('/delivery/online', async (c) => {
@@ -156,13 +156,13 @@ ops.post('/delivery/online', async (c) => {
 });
 ops.get('/delivery/jobs', async (c) => {
   const a=c.get('actor');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,rl.address_line AS pickupAddress,rl.city AS pickupCity,ca.address_line AS dropAddress,ca.city AS dropCity FROM order_assignments x JOIN orders o ON o.id=x.order_id JOIN restaurants r ON r.id=o.restaurant_id JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 JOIN customer_addresses ca ON ca.id=o.delivery_address_id WHERE x.delivery_partner_id=? AND x.status NOT IN (\'delivered\',\'cancelled\') ORDER BY x.assigned_at DESC').bind(a.id).all<any>();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,rl.address_line AS pickupAddress,rl.city AS pickupCity,ca.address_line AS dropAddress,ca.city AS dropCity FROM order_assignments x JOIN orders o ON o.id=x.order_id JOIN restaurants r ON r.id=o.restaurant_id JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 JOIN customer_addresses ca ON ca.id=o.delivery_address_id WHERE x.delivery_partner_id=? AND x.status NOT IN (\'delivered\',\'cancelled\') ORDER BY x.assigned_at DESC').bind(a.id).all();
   return c.json({items:r.results||[]});
 });
 ops.post('/delivery/jobs/:orderId/status', async (c) => {
   const a=c.get('actor'), orderId=c.req.param('orderId');let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const next=str(b.status,24);
-  const x=await c.env.BITEWAY_DB.prepare('SELECT x.status AS assignmentStatus,o.status AS orderStatus FROM order_assignments x JOIN orders o ON o.id=x.order_id WHERE x.order_id=? AND x.delivery_partner_id=?').bind(orderId,a.id).first<any>();
+  const x=await c.env.BITEWAY_DB.prepare('SELECT x.status AS assignmentStatus,o.status AS orderStatus FROM order_assignments x JOIN orders o ON o.id=x.order_id WHERE x.order_id=? AND x.delivery_partner_id=?').bind(orderId,a.id).first();
   if(!x) return fail(c,404,'Assigned delivery not found.');
   const map:Record<string,{from:string,to:string}>={accepted:{from:'assigned',to:'accepted'},picked_up:{from:'accepted',to:'picked_up'},delivered:{from:'picked_up',to:'delivered'}};
   if(!map[next] || x.assignmentStatus!==map[next].from) return fail(c,409,'Delivery status transition is not allowed.');
@@ -180,18 +180,18 @@ ops.get('/admin/overview', async (c) => {
   if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
   const db=c.env.BITEWAY_DB;
   const [users,restaurants,orders,delivery,pendingRestaurants,pendingDelivery]=await Promise.all([
-    db.prepare('SELECT COUNT(*) AS count FROM users').first<any>(),
-    db.prepare('SELECT COUNT(*) AS count FROM restaurants').first<any>(),
-    db.prepare('SELECT COUNT(*) AS count FROM orders').first<any>(),
-    db.prepare('SELECT COUNT(*) AS count FROM delivery_profiles').first<any>(),
-    db.prepare("SELECT COUNT(*) AS count FROM restaurants WHERE status='pending'").first<any>(),
-    db.prepare("SELECT COUNT(*) AS count FROM delivery_profiles WHERE status='pending'").first<any>(),
+    db.prepare('SELECT COUNT(*) AS count FROM users').first(),
+    db.prepare('SELECT COUNT(*) AS count FROM restaurants').first(),
+    db.prepare('SELECT COUNT(*) AS count FROM orders').first(),
+    db.prepare('SELECT COUNT(*) AS count FROM delivery_profiles').first(),
+    db.prepare("SELECT COUNT(*) AS count FROM restaurants WHERE status='pending'").first(),
+    db.prepare("SELECT COUNT(*) AS count FROM delivery_profiles WHERE status='pending'").first(),
   ]);
   return c.json({users:users?.count||0,restaurants:restaurants?.count||0,orders:orders?.count||0,deliveryPartners:delivery?.count||0,pendingRestaurants:pendingRestaurants?.count||0,pendingDelivery:pendingDelivery?.count||0});
 });
 ops.get('/admin/restaurants', async (c) => {
   if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT r.id,r.name,r.status,r.phone_e164 AS phone,r.fssai_number AS fssaiNumber,u.email,rl.city,rl.postal_code AS postalCode FROM restaurants r JOIN users u ON u.id=r.owner_user_id LEFT JOIN restaurant_locations rl ON rl.restaurant_id=r.id ORDER BY r.created_at DESC LIMIT 200').all<any>();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT r.id,r.name,r.status,r.phone_e164 AS phone,r.fssai_number AS fssaiNumber,u.email,rl.city,rl.postal_code AS postalCode FROM restaurants r JOIN users u ON u.id=r.owner_user_id LEFT JOIN restaurant_locations rl ON rl.restaurant_id=r.id ORDER BY r.created_at DESC LIMIT 200').all();
   return c.json({items:r.results||[]});
 });
 ops.post('/admin/restaurants/:id/decision', async (c) => {
@@ -205,7 +205,7 @@ ops.post('/admin/restaurants/:id/decision', async (c) => {
 });
 ops.get('/admin/delivery', async (c) => {
   if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT d.user_id AS userId,d.full_name AS fullName,d.phone_e164 AS phone,d.vehicle_type AS vehicleType,d.vehicle_number AS vehicleNumber,d.status,d.is_online AS isOnline,u.email FROM delivery_profiles d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 200').all<any>();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT d.user_id AS userId,d.full_name AS fullName,d.phone_e164 AS phone,d.vehicle_type AS vehicleType,d.vehicle_number AS vehicleNumber,d.status,d.is_online AS isOnline,u.email FROM delivery_profiles d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 200').all();
   return c.json({items:(r.results||[]).map((x:any)=>({...x,isOnline:Boolean(x.isOnline)}))});
 });
 ops.post('/admin/delivery/:userId/decision', async (c) => {
@@ -219,7 +219,7 @@ ops.post('/admin/delivery/:userId/decision', async (c) => {
 });
 ops.get('/admin/orders', async (c) => {
   if(!requireRole(c,['admin'])) return fail(c,403,'Admin access required.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,o.payment_status AS paymentStatus,r.name AS restaurantName,u.email AS customerEmail FROM orders o JOIN restaurants r ON r.id=o.restaurant_id JOIN users u ON u.id=o.customer_id ORDER BY o.created_at DESC LIMIT 200').all<any>();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,o.payment_status AS paymentStatus,r.name AS restaurantName,u.email AS customerEmail FROM orders o JOIN restaurants r ON r.id=o.restaurant_id JOIN users u ON u.id=o.customer_id ORDER BY o.created_at DESC LIMIT 200').all();
   return c.json({items:r.results||[]});
 });
 ops.post('/admin/orders/:orderId/assign', async (c) => {
@@ -229,7 +229,7 @@ ops.post('/admin/orders/:orderId/assign', async (c) => {
   const partner=await c.env.BITEWAY_DB.prepare("SELECT user_id FROM delivery_profiles WHERE user_id=? AND status='approved' AND is_online=1").bind(partnerId).first();
   if(!partner) return fail(c,409,'Choose an approved online delivery partner.');
   const orderId=c.req.param('orderId');
-  const order=await c.env.BITEWAY_DB.prepare("SELECT id,status FROM orders WHERE id=? AND status='ready_for_pickup'").bind(orderId).first<any>();
+  const order=await c.env.BITEWAY_DB.prepare("SELECT id,status FROM orders WHERE id=? AND status='ready_for_pickup'").bind(orderId).first();
   if(!order) return fail(c,409,'Only ready-for-pickup orders can be assigned.');
   try {
     await c.env.BITEWAY_DB.prepare("INSERT INTO order_assignments (id,order_id,delivery_partner_id,assigned_by,status) VALUES (?,?,?,?,'assigned')")
@@ -240,12 +240,12 @@ ops.post('/admin/orders/:orderId/assign', async (c) => {
 });
 ops.get('/orders/:orderId/events', async (c) => {
   const a=c.get('actor'), orderId=c.req.param('orderId');
-  const order=await c.env.BITEWAY_DB.prepare('SELECT customer_id,restaurant_id FROM orders WHERE id=?').bind(orderId).first<any>();
+  const order=await c.env.BITEWAY_DB.prepare('SELECT customer_id,restaurant_id FROM orders WHERE id=?').bind(orderId).first();
   if(!order) return fail(c,404,'Order not found.');
   const ownsRestaurant=await c.env.BITEWAY_DB.prepare('SELECT id FROM restaurants WHERE id=? AND owner_user_id=?').bind(order.restaurant_id,a.id).first();
   const assigned=await c.env.BITEWAY_DB.prepare('SELECT id FROM order_assignments WHERE order_id=? AND delivery_partner_id=?').bind(orderId,a.id).first();
   if(order.customer_id!==a.id && !ownsRestaurant && !assigned && a.role!=='admin') return fail(c,403,'Order access denied.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT event_type AS type,note,created_at AS createdAt FROM order_events WHERE order_id=? ORDER BY created_at').bind(orderId).all<any>();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT event_type AS type,note,created_at AS createdAt FROM order_events WHERE order_id=? ORDER BY created_at').bind(orderId).all();
   return c.json({items:r.results||[]});
 });
 export default ops;
