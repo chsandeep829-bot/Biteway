@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -79,6 +81,23 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     else {try{await request('/auth/firebase/session',method:'POST',body:{'idToken':token});verified=true;await loadAccount();await loadRestaurants();}catch(_){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Verify your email, then sign in again.');}}
     if(mounted)setState((){});
   }
+  Future<void> signInWithGoogle() async {
+    final account = await GoogleSignIn().signIn();
+    if (account == null) return;
+    final googleAuth = await account.authentication;
+    final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
+    final result = await FirebaseAuth.instance.signInWithCredential(credential);
+    token = await result.user?.getIdToken();
+    if (token == null) throw Exception('Google sign-in did not return a Firebase ID token.');
+    email = result.user?.email;
+    await storage.write(key: 'biteway_id_token', value: token);
+    await request('/auth/firebase/session', method: 'POST', body: {'idToken': token});
+    verified = true;
+    await loadAccount();
+    await loadRestaurants();
+    if (mounted) setState(() {});
+  }
+
   Future<void> loadAccount() async {
     final a=await request('/addresses'),o=await request('/orders');
     addresses=a['items']??[];orders=o['items']??[];
@@ -113,6 +132,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:Text(register?'Create your Biteway account':'Welcome back'),content:Column(mainAxisSize:MainAxisSize.min,children:[
       TextField(controller:e,keyboardType:TextInputType.emailAddress,autofillHints:const [AutofillHints.email],decoration:const InputDecoration(labelText:'Email address',prefixIcon:Icon(Icons.email_outlined),border:OutlineInputBorder())),
       const SizedBox(height:10),TextField(controller:p,autofillHints:const [AutofillHints.password],obscureText:!showPassword,decoration:InputDecoration(labelText:'Password',prefixIcon:const Icon(Icons.lock_outline),border:const OutlineInputBorder(),suffixIcon:IconButton(onPressed:()=>refresh(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)))),
+      OutlinedButton.icon(onPressed:()async{try{await signInWithGoogle();if(ctx.mounted)Navigator.pop(ctx);}catch(err){setState(()=>notice=err.toString());}},icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),
       TextButton(onPressed:()=>refresh(()=>register=!register),child:Text(register?'Already registered? Sign in':'Create account')),
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()async{try{await authenticate(register:register,emailValue:e.text.trim(),password:p.text);if(ctx.mounted)Navigator.pop(ctx);}catch(err){setState(()=>notice=err.toString());}},child:const Text('Continue'))])));
   }
