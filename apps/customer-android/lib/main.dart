@@ -14,11 +14,11 @@ Future<void> main() async {
 
 class BitewayApp extends StatelessWidget {
   const BitewayApp({super.key});
-  static const orange = Color(0xFFFF6B35);
+  static const orange = Color(0xFFFF5B45);
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Biteway', debugShowCheckedModeBanner: false,
-    theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF101010),
+    theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF171923),
       colorScheme: ColorScheme.fromSeed(seedColor: orange, brightness: Brightness.dark), useMaterial3: true),
     home: const CustomerHomePage(),
   );
@@ -157,7 +157,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar:AppBar(title:const Text('BITEWAY',style:TextStyle(color:BitewayApp.orange,fontWeight:FontWeight.w900,letterSpacing:2)),actions:[if(token==null)IconButton(onPressed:showAuth,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{token=null;verified=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout))]),
-    body:!verified?Center(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Card(color:const Color(0xFF1B1B1B),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(26),side:const BorderSide(color:Color(0xFF343434))),child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.ramen_dining_rounded,size:76,color:BitewayApp.orange),const SizedBox(height:18),const Text('A delicious day starts here.',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Discover local favourites and enjoy every bite.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:22),if(notice.isNotEmpty)Text(notice,textAlign:TextAlign.center,style:const TextStyle(color:BitewayApp.orange)),SizedBox(width:double.infinity,child:FilledButton(onPressed:showAuth,child:const Text('Sign in or create account')))]))))))):ListView(padding:const EdgeInsets.all(18),children:[
+    body:!verified?Center(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Card(color:const Color(0xFF222735),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(26),side:const BorderSide(color:Color(0xFF343434))),child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.ramen_dining_rounded,size:76,color:BitewayApp.orange),const SizedBox(height:18),const Text('A delicious day starts here.',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Discover local favourites and enjoy every bite.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:22),if(notice.isNotEmpty)Text(notice,textAlign:TextAlign.center,style:const TextStyle(color:BitewayApp.orange)),SizedBox(width:double.infinity,child:FilledButton(onPressed:showAuth,child:const Text('Sign in or create account')))]))))))):ListView(padding:const EdgeInsets.all(18),children:[
       const Text('Good food. Good mood.',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(email??'Discover meals around your delivery location.',style:const TextStyle(color:Colors.white60)),
       if(notice.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(notice,style:const TextStyle(color:BitewayApp.orange))),
       TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search restaurants or cuisine',filled:true),onSubmitted:(_)=>loadRestaurants()),
@@ -165,7 +165,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       Align(alignment:Alignment.centerRight,child:TextButton(onPressed:loadRestaurants,child:const Text('Find food'))),
       const SizedBox(height:12),const Text('Restaurants near you',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
       if(loading)const Center(child:CircularProgressIndicator()),
-      for(final r in restaurants) Card(color:const Color(0xFF1B1B1B),child:ListTile(leading:const CircleAvatar(child:Icon(Icons.restaurant)),title:Text(r['name']),subtitle:Text('${r['city']} · ${(r['cuisineTypes'] as List).join(' · ')}'),trailing:const Icon(Icons.chevron_right),onTap:()=>openMenu(r))),
+      for(final r in restaurants) Card(color:const Color(0xFF222735),child:ListTile(leading:const CircleAvatar(child:Icon(Icons.restaurant)),title:Text(r['name']),subtitle:Text('${r['city']} · ${(r['cuisineTypes'] as List).join(' · ')}'),trailing:const Icon(Icons.chevron_right),onTap:()=>openMenu(r))),
       const SizedBox(height:18),Card(color:const Color(0xFF202020),child:ListTile(title:Text('Cart · ₹${(subtotal/100).toStringAsFixed(2)}'),subtitle:Text('${cart.length} item types · COD'),trailing:FilledButton(onPressed:cart.isEmpty?null:showCheckout,child:const Text('Checkout')))),
       if(token!=null)...[const SizedBox(height:16),const Text('Your orders',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),for(final o in orders)ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text(o['status']),trailing:Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}'))]
     ]),
