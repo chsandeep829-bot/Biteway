@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "984887748005",
+    "project_id": "sandeep-auth-517912",
+    "storage_bucket": "sandeep-auth-517912.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:984887748005:android:24232249a1a7ee1a9eb44c",
+        "android_client_info": {
+          "package_name": "com.biteway.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "984887748005-ou0n2r0mfnev72je7d99tff831qn7l2v.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.biteway.admin",
+            "certificate_hash": "bd5b971ee61449235b2226af3fb5be95a4b40160"
+          }
+        },
+        {
+          "client_id": "984887748005-d64mafh9lldem67sec8120660dj3el5u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "984887748005-05h71gvrg4u6qfonffd6s471kdv04eu8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
