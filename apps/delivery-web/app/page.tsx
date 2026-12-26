@@ -2,7 +2,7 @@
 import {useEffect,useState,FormEvent} from 'react';
 import {initializeApp,getApps} from 'firebase/app';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,GoogleAuthProvider,signInWithPopup,signOut,User} from 'firebase/auth';
-const app=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912",appId:"1:517912:web:biteway"});
+const app=getApps().length?getApps()[0]:initializeApp({apiKey:"AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU",authDomain:"sandeep-auth-517912.firebaseapp.com",projectId:"sandeep-auth-517912"});
 const auth=getAuth(app);
 const api=async(p:string,t:string,m='GET',b?:unknown)=>{const r=await fetch('/api/v1/ops'+p,{method:m,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d;};
 const btn={background:'#ff6b35',color:'#111',border:0,borderRadius:10,padding:'12px 18px',fontWeight:800,cursor:'pointer' as const};
