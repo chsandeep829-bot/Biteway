@@ -60,8 +60,6 @@ jobs:
           fi
       - name: Bind D1 database ID
         working-directory: cloudflare/api
-        env:
-          D1_DATABASE_ID: ${{ env.D1_DATABASE_ID }}
         run: |
           node -e "const fs=require('node:fs'); const p='wrangler.toml'; const s=fs.readFileSync(p,'utf8').replace(/database_id = \"[^\"]+\"/, 'database_id = \"'+process.env.D1_DATABASE_ID+'\"'); fs.writeFileSync(p,s);"
       - name: Apply D1 migrations
