@@ -194,6 +194,8 @@ app.post('/api/v1/auth/password/reset', async (c) => {
 });
 
 app.get('/api/v1/restaurants', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
   const city = c.req.query('city')?.trim();
   const postalCode = c.req.query('postalCode')?.trim();
   const search = c.req.query('q')?.trim();
@@ -232,6 +234,8 @@ app.get('/api/v1/restaurants', async (c) => {
 });
 
 app.get('/api/v1/restaurants/:id/menu', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
   const id = c.req.param('id');
   const restaurant = await c.env.BITEWAY_DB.prepare(
     "SELECT id, name, slug, description FROM restaurants WHERE id = ? AND status = 'approved'",
