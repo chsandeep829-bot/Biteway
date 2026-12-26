@@ -1,0 +1,45 @@
+name: Build Biteway Android apps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/customer-android/**"
+      - "apps/delivery-android/**"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer-android, delivery-android]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform project
+        working-directory: apps/${{ matrix.app }}
+        run: flutter create --platforms android --org com.biteway .
+      - name: Install Flutter dependencies
+        working-directory: apps/${{ matrix.app }}
+        run: flutter pub get
+      - name: Analyze Flutter app
+        working-directory: apps/${{ matrix.app }}
+        run: flutter analyze --no-pub
+      - name: Build release APK
+        working-directory: apps/${{ matrix.app }}
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biteway-${{ matrix.app }}-release-apk
+          path: apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
