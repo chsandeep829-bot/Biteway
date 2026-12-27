@@ -108,6 +108,13 @@ class _HomeState extends State<Home>{
 }
  @override void initState(){super.initState();restore();mapTimer=Timer.periodic(const Duration(seconds:15),(_)=>refreshMap());}
  Future<void> refreshMap()async{if(token==null)return;try{final m=await api('/admin/map');if(mounted)setState(()=>mapData=m);}catch(_){}}
+ bool partnerLocationFresh(Map p){
+  final raw=p['locationUpdatedAt'];
+  final stamp=raw==null?null:DateTime.tryParse('$raw');
+  if(stamp==null)return false;
+  final age=DateTime.now().toUtc().difference(stamp.toUtc());
+  return age>=Duration.zero&&age<=const Duration(minutes:3);
+ }
  @override void dispose(){mapTimer?.cancel();super.dispose();}
  Future<void> act(Future<void> Function() fn)async{setState(() { busy=true; message=''; });try{await fn();if(message.isEmpty)message='Updated.';}catch(e){message=e.toString().replaceFirst('Exception: ','');}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
@@ -125,7 +132,7 @@ class _HomeState extends State<Home>{
  ]),
  const Text('Restaurant approvals'),for(final r in restaurants.where((x)=>x['status']=='pending'))ListTile(title:Text(r['name']),subtitle:Text(r['city']),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','rejected')),icon:const Icon(Icons.close))])),
  const Text('Delivery approvals'),for(final p in partners.where((x)=>x['status']=='pending'))ListTile(title:Text(p['fullName']),subtitle:Text('${p['phone']} · User ID: ${p['userId']}'),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','rejected')),icon:const Icon(Icons.close))])),
- const Text('Approved online delivery partners'),for(final p in partners.where((x)=>x['status']=='approved'&&x['isOnline']==true))ListTile(title:Text(p['fullName']),subtitle:Text('User ID: ${p['userId']} · Online'),trailing:TextButton(onPressed:()=>setState(()=>partnerId.text=p['userId']),child:const Text('Select'))),
+ const Text('Approved online delivery partners'),for(final p in partners.where((x)=>x['status']=='approved'&&x['isOnline']==true&&partnerLocationFresh(x)))ListTile(title:Text(p['fullName']),subtitle:Text('User ID: ${p['userId']} · Online · GPS current'),trailing:TextButton(onPressed:()=>setState(()=>partnerId.text=p['userId']),child:const Text('Select'))),
  const Text('Orders'),field('Approved online partner user ID',partnerId),for(final o in orders)ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text(o['status']),trailing:o['status']=='ready_for_pickup'?IconButton(onPressed:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),icon:const Icon(Icons.local_shipping)):null)
  ]]));
 }
