@@ -7,7 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'location_picker.dart';
-import '../../../packages/shared_widgets/lib/shared_widgets.dart';
+import 'package:biteway_shared_widgets/biteway_shared_widgets.dart';
 
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
