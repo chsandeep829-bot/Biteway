@@ -70,7 +70,7 @@ ops.post('/restaurants/apply', async (c) => {
   const description = str(b.description,1000), fssai = str(b.fssaiNumber,40);
   const address = str(b.addressLine,300), locality = str(b.locality,120), city = str(b.city,100), state = str(b.state,100), pin = str(b.postalCode,6);
   const latitude = b.latitude == null ? null : Number(b.latitude), longitude = b.longitude == null ? null : Number(b.longitude);
-  if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return fail(c,400,'Restaurant map coordinates are invalid.');
+  if ((latitude === null) !== (longitude === null) || (latitude !== null && (longitude === null || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return fail(c,400,'Restaurant map coordinates are invalid.');
   const cuisines = Array.isArray(b.cuisineTypes) ? b.cuisineTypes.slice(0,10).map((x:unknown)=>str(x,40)).filter(Boolean) : [];
   if (!name || !phone || !address || !city || !state || !/^\d{6}$/.test(pin) || latitude === null || longitude === null) return fail(c,400,'Name, phone, address, city, state, valid 6-digit PIN and confirmed map location are required.');
   const existing = await c.env.BITEWAY_DB.prepare("SELECT id FROM restaurants WHERE owner_user_id = ? AND status IN ('pending','approved')").bind(a.id).first();
