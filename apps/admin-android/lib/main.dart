@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -56,7 +57,7 @@ class Home extends StatefulWidget{const Home({super.key});@override State<Home> 
 class _HomeState extends State<Home>{
  static const base='https://admin.s-d.us.ci/api/v1/ops';
  static const store=FlutterSecureStorage();
- String? token;String message='';bool busy=false,showPassword=false;Map overview={},mapData={};List restaurants=[],partners=[],orders=[];
+ String? token;String message='';bool busy=false,showPassword=false;Map overview={},mapData={};List restaurants=[],partners=[],orders=[];Timer? mapTimer;
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
  Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
  static const allowedAdminEmail='chsandeep829@gmail.com';
@@ -105,7 +106,9 @@ class _HomeState extends State<Home>{
   }
   if (mounted) setState(() {});
 }
- @override void initState(){super.initState();restore();}
+ @override void initState(){super.initState();restore();mapTimer=Timer.periodic(const Duration(seconds:15),(_)=>refreshMap());}
+ Future<void> refreshMap()async{if(token==null)return;try{final m=await api('/admin/map');if(mounted)setState(()=>mapData=m);}catch(_){}}
+ @override void dispose(){mapTimer?.cancel();super.dispose();}
  Future<void> act(Future<void> Function() fn)async{setState(() { busy=true; message=''; });try{await fn();if(message.isEmpty)message='Updated.';}catch(e){message=e.toString().replaceFirst('Exception: ','');}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:7),child:TextField(controller:c,keyboardType:secret?TextInputType.text:TextInputType.emailAddress,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.username],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.admin_panel_settings_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
