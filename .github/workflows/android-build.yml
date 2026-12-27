@@ -45,6 +45,11 @@ jobs:
           for permission in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
             grep -q "android.permission.${permission}" android/app/src/main/AndroidManifest.xml || sed -i "/<manifest /a\\    <uses-permission android:name=\\\"android.permission.${permission}\\\" />" android/app/src/main/AndroidManifest.xml
           done
+          if [ '${{ matrix.app.name }}' = 'delivery-android' ]; then
+            for permission in FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION; do
+              grep -q "android.permission.${permission}" android/app/src/main/AndroidManifest.xml || sed -i "/<manifest /a\\    <uses-permission android:name=\\\"android.permission.${permission}\\\" />" android/app/src/main/AndroidManifest.xml
+            done
+          fi
           export BITEWAY_APPLICATION_ID='${{ matrix.app.application_id }}'
           python3 - <<'PY'
           import pathlib, re, os
