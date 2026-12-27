@@ -235,7 +235,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   Future<void> cancelOrder(String id) async {
     await request('/orders/$id/cancel',method:'POST');
     final latest=await request('/orders');
-    if(mounted)setState(()=>{orders=latest['items']??[],notice='Order cancelled successfully.'});
+    if(mounted)setState(() { orders=latest['items']??[]; notice='Order cancelled successfully.'; });
   }
   void showAuth() {
     final e=TextEditingController(),p=TextEditingController();bool register=false,showPassword=false;
