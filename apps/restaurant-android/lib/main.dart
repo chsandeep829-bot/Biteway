@@ -64,8 +64,8 @@ class _PartnerHomeState extends State<PartnerHome>{
  final email=TextEditingController(),password=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),address=TextEditingController(),city=TextEditingController(),pin=TextEditingController(),fssai=TextEditingController(),category=TextEditingController(),item=TextEditingController(),price=TextEditingController(),categoryId=TextEditingController();
  Future<void> _savePartnerSession(String? idToken,String? newRefreshToken)async{
   token=idToken;refreshToken=newRefreshToken??refreshToken;
-  if(token!=null)await store.write(key:'bw_partner_token',value:token);
-  if(refreshToken!=null)await store.write(key:'bw_partner_refresh_token',value:refreshToken);
+  if(token!=null)await store.write(key:'bw_partner_token',value:token!);
+  if(refreshToken!=null)await store.write(key:'bw_partner_refresh_token',value:refreshToken!);
  }
  Future<void> _refreshPartnerToken()async{
   if(refreshToken==null||refreshToken!.isEmpty)throw Exception('Please sign in again.');
