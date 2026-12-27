@@ -28,11 +28,19 @@ async function actor(c: any) {
     if (!claims.sub || !claims.email || claims.email_verified !== true) return null;
     const uid = String(claims.user_id || claims.sub);
     let user = await c.env.BITEWAY_DB.prepare('SELECT id, role, email, status FROM users WHERE firebase_uid = ?').bind(uid).first();
+    const verifiedEmail = claims.email.toLowerCase();
+    const isAllowlistedAdmin = verifiedEmail === ADMIN_EMAIL;
     if (!user) {
       const id = crypto.randomUUID();
-      await c.env.BITEWAY_DB.prepare("INSERT INTO users (id,firebase_uid,email,full_name,role,status) VALUES (?,?,?,?,'customer','active')")
-        .bind(id, uid, claims.email.toLowerCase(), typeof claims.name === 'string' ? claims.name.slice(0,120) : null).run();
-      user = { id, role: 'customer', email: claims.email.toLowerCase(), status: 'active' };
+      const role = isAllowlistedAdmin ? 'admin' : 'customer';
+      await c.env.BITEWAY_DB.prepare("INSERT INTO users (id,firebase_uid,email,full_name,role,status) VALUES (?,?,?,?,?,'active')")
+        .bind(id, uid, verifiedEmail, typeof claims.name === 'string' ? claims.name.slice(0,120) : null, role).run();
+      user = { id, role, email: verifiedEmail, status: 'active' };
+    } else if (isAllowlistedAdmin && user.role !== 'admin' && user.status === 'active') {
+      // Only the exact, verified administrator email can be promoted.
+      await c.env.BITEWAY_DB.prepare("UPDATE users SET role='admin',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND email=? AND status='active'")
+        .bind(user.id, verifiedEmail).run();
+      user = { ...user, role: 'admin' };
     }
     if (user.status !== 'active') return null;
     return { id: String(user.id), role: String(user.role), email: String(user.email) };
