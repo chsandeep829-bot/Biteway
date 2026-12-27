@@ -65,7 +65,6 @@ class _HomeState extends State<Home>{
  final offerCode=TextEditingController(),offerTitle=TextEditingController(),offerDescription=TextEditingController(),offerValue=TextEditingController(text:'10'),offerMinimum=TextEditingController(text:'0'),offerCap=TextEditingController(),offerMaxUses=TextEditingController();
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
  Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):method=='PATCH'?http.patch(u,headers:h,body:jsonEncode(body??{})):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
- static const allowedAdminEmail=BitewayAdminAccess.allowedEmail;
  Future<void> login()async{
   if (!bitewayFirebaseReady) throw Exception('Firebase is still starting. Please try again in a moment.');
   final credential=await FirebaseAuth.instance.signInWithEmailAndPassword(email:email.text.trim(),password:password.text);
@@ -91,7 +90,6 @@ class _HomeState extends State<Home>{
   final googleAuth = await account.authentication;
   final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
   final result = await FirebaseAuth.instance.signInWithCredential(credential);
-  final userEmail = (result.user?.email ?? '').trim().toLowerCase();
   if (!BitewayAdminAccess.hasAllowedEmail(result.user)) {
     await FirebaseAuth.instance.signOut();
     await GoogleSignIn().signOut();
