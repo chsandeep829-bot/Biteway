@@ -175,8 +175,25 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     if(addresses.isEmpty && verified){Future.delayed(const Duration(milliseconds:900),(){if(mounted && verified && addresses.isEmpty)showAddressSetup();});}
   }
   Future<void> openMenu(Map restaurant) async {
-    try {final r=await http.get(Uri.parse('$api/restaurants/${restaurant['id']}/menu'),headers:{'Authorization':'Bearer $token'});final d=jsonDecode(r.body);if(r.statusCode!=200)throw Exception(d['error']??'Menu unavailable');
-      setState(()=>selectedRestaurant=restaurant['id']);
+    try {
+      final restaurantId = restaurant['id'];
+      if (cart.isNotEmpty && selectedRestaurant != null && selectedRestaurant != restaurantId) {
+        final replaceCart = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Start a new restaurant cart?'),
+            content: const Text('Your cart contains items from another restaurant. Clear it before adding items from this restaurant?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep current cart')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Clear cart')),
+            ],
+          ),
+        );
+        if (replaceCart != true) return;
+        cart.clear();
+      }
+      final r=await http.get(Uri.parse('$api/restaurants/${restaurant['id']}/menu'),headers:{'Authorization':'Bearer $token'});final d=jsonDecode(r.body);if(r.statusCode!=200)throw Exception(d['error']??'Menu unavailable');
+      setState(()=>selectedRestaurant=restaurantId);
       if(!mounted)return;
       showModalBottomSheet(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF191919),builder:(ctx)=>SafeArea(child:DraggableScrollableSheet(expand:false,initialChildSize:.85,builder:(ctx,scroll)=>ListView(controller:scroll,padding:const EdgeInsets.all(20),children:[
         Text(restaurant['name'],style:const TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:12),
