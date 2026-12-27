@@ -55,6 +55,7 @@ class PremiumHero extends StatelessWidget {
 
 class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_HomeState();}
 class _HomeState extends State<Home>{
+ int selectedTab=0;
  static const base='https://admin.s-d.us.ci/api/v1/ops';
  static const store=FlutterSecureStorage();
  String? token;String message='';bool busy=false,showPassword=false;Map overview={},mapData={};List restaurants=[],partners=[],orders=[];Timer? mapTimer;
@@ -115,11 +116,35 @@ class _HomeState extends State<Home>{
   final age=DateTime.now().toUtc().difference(stamp.toUtc());
   return age>=Duration.zero&&age<=const Duration(minutes:3);
  }
+Widget _buildTabPage(int index) {
+ switch(index) {
+ case 1: return ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('Restaurant approvals',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+  if(restaurants.where((x)=>x['status']=='pending').isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No pending restaurant applications.')),
+  for(final r in restaurants.where((x)=>x['status']=='pending')) Card(child:ListTile(title:Text(r['name']),subtitle:Text('${r['city']} · ${r['status']}'),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','rejected')),icon:const Icon(Icons.close))]))),
+ ]);
+ case 2: return ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('Delivery partner approvals',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+  if(partners.where((x)=>x['status']=='pending').isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No pending delivery applications.')),
+  for(final p in partners.where((x)=>x['status']=='pending')) Card(child:ListTile(title:Text(p['fullName']),subtitle:Text('${p['phone']} · ${p['userId']}'),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','rejected')),icon:const Icon(Icons.close))]))),
+ ]);
+ case 3: return ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('All orders',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+  for(final o in orders) Card(child:ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text('${o['status']} · ₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}'))),
+  field('Approved online partner user ID',partnerId),
+  for(final o in orders.where((x)=>x['status']=='ready_for_pickup')) FilledButton(onPressed:busy?null:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),child:Text('Assign partner to #${o['orderNumber']}')),
+ ]);
+ default: return ListView(padding:const EdgeInsets.all(16),children:[
+  const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.local_offer_rounded,title:'Biteway Offers',subtitle:'Promotion campaign control centre.'),
+  const Card(child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.sell_outlined,size:46),SizedBox(height:10),Text('Offer engine not configured',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),SizedBox(height:6),Text('Create and manage campaigns after the secure offer API and discount validation are deployed. No fake discounts are shown.',textAlign:TextAlign.center)]))),
+ ]);
+ }
+}
  @override void dispose(){mapTimer?.cancel();super.dispose();}
  Future<void> act(Future<void> Function() fn)async{setState(() { busy=true; message=''; });try{await fn();if(message.isEmpty)message='Updated.';}catch(e){message=e.toString().replaceFirst('Exception: ','');}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:7),child:TextField(controller:c,keyboardType:secret?TextInputType.text:TextInputType.emailAddress,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.username],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.admin_panel_settings_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:busy?null:()=>act(refresh),icon:const Icon(Icons.refresh)),if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');await FirebaseAuth.instance.signOut();setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(16),children:[const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.space_dashboard_rounded,title:'Biteway command centre.',subtitle:'A clear view of every operation.'),const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:busy?null:()=>act(refresh),icon:const Icon(Icons.refresh)),if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');await FirebaseAuth.instance.signOut();setState((){});},icon:const Icon(Icons.logout))]),body:IndexedStack(index:selectedTab,children:[ListView(padding:const EdgeInsets.all(16),children:[const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.space_dashboard_rounded,title:'Biteway command centre.',subtitle:'A clear view of every operation.'),const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
  if(token==null)...[Card(color:const Color(0xFF202941),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.space_dashboard_rounded,size:68,color:Color(0xFF7185FF)),const SizedBox(height:14),const Text('Welcome back, Admin',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in to manage Biteway operations.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),field('Email address',email),field('Password',password,secret:true),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>act(resetPassword),child:const Text('Forgot password?'))),FilledButton(onPressed:busy?null:()=>act(login),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>act(loginWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google'))])))]
  else...[
  Wrap(children:overview.entries.map((e)=>Chip(label:Text('${e.key}: ${e.value}'))).toList()),
@@ -134,5 +159,6 @@ class _HomeState extends State<Home>{
  const Text('Delivery approvals'),for(final p in partners.where((x)=>x['status']=='pending'))ListTile(title:Text(p['fullName']),subtitle:Text('${p['phone']} · User ID: ${p['userId']}'),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','rejected')),icon:const Icon(Icons.close))])),
  const Text('Approved online delivery partners'),for(final p in partners.where((x)=>x['status']=='approved'&&x['isOnline']==true&&partnerLocationFresh(x)))ListTile(title:Text(p['fullName']),subtitle:Text('User ID: ${p['userId']} · Online · GPS current'),trailing:TextButton(onPressed:()=>setState(()=>partnerId.text=p['userId']),child:const Text('Select'))),
  const Text('Orders'),field('Approved online partner user ID',partnerId),for(final o in orders)ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text(o['status']),trailing:o['status']=='ready_for_pickup'?IconButton(onPressed:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),icon:const Icon(Icons.local_shipping)):null)
- ]]));
+ ]]),_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
+ bottomNavigationBar:(token != null)?NavigationBar(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),destinations:[NavigationDestination(icon:Icon(Icons.dashboard),label:'Overview'),NavigationDestination(icon:Icon(Icons.store),label:'Restaurants'),NavigationDestination(icon:Icon(Icons.delivery_dining),label:'Delivery'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'Orders'),NavigationDestination(icon:Icon(Icons.local_offer),label:'Offers')]) : null);
 }
