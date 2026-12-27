@@ -82,13 +82,12 @@ async function autoAssignReadyOrders(db: D1Database, assignedBy: string) {
       ORDER BY o.created_at ASC LIMIT 50`).all<any>(),
     db.prepare(`SELECT d.user_id AS userId,d.latitude,d.longitude,
         x.status AS activeStatus,o.restaurant_id AS activeRestaurantId,
-        CASE WHEN x.status='picked_up' THEN ca.latitude ELSE rl.latitude END AS targetLatitude,
-        CASE WHEN x.status='picked_up' THEN ca.longitude ELSE rl.longitude END AS targetLongitude
+        CASE WHEN x.status='picked_up' THEN ca.latitude ELSE (SELECT rl.latitude FROM restaurant_locations rl WHERE rl.restaurant_id=o.restaurant_id AND rl.is_active=1 AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL ORDER BY rl.created_at DESC LIMIT 1) END AS targetLatitude,
+        CASE WHEN x.status='picked_up' THEN ca.longitude ELSE (SELECT rl.longitude FROM restaurant_locations rl WHERE rl.restaurant_id=o.restaurant_id AND rl.is_active=1 AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL ORDER BY rl.created_at DESC LIMIT 1) END AS targetLongitude
       FROM delivery_profiles d
       LEFT JOIN order_assignments x ON x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up')
       LEFT JOIN orders o ON o.id=x.order_id
       LEFT JOIN customer_addresses ca ON ca.id=o.delivery_address_id
-      LEFT JOIN restaurant_locations rl ON rl.restaurant_id=o.restaurant_id AND rl.is_active=1
       WHERE d.status='approved' AND d.is_online=1
         AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL
         AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
@@ -128,7 +127,7 @@ async function autoAssignReadyOrders(db: D1Database, assignedBy: string) {
           if(pickupDistance<=5 && toTarget<=5 && detour<=Math.max(3.5,direct*0.65+1.5))onRoute=true;
         }
       }
-      const compatible=partner.active.length===0 || samePickup || onRoute;
+      const compatible=partner.active.length===0 || (samePickup && pickupDistance<=5) || onRoute;
       if(!compatible)return null;
       const score=partner.active.length===0?pickupDistance:(samePickup?pickupDistance*0.25:routeDetour+pickupDistance*0.15);
       return {partner,score};
@@ -480,9 +479,10 @@ ops.post('/admin/orders/:orderId/assign', async (c) => {
          AND d.status='approved' AND d.is_online=1
          AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL
          AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
-         AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.order_id=o.id)
          AND NOT EXISTS (SELECT 1 FROM order_assignments x
-           WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))`
+           WHERE x.order_id=o.id AND x.status IN ('assigned','accepted','picked_up'))
+         AND (SELECT COUNT(*) FROM order_assignments x
+           WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))<3`
     ).bind(crypto.randomUUID(),a.id,partnerId,orderId).run();
     if(!inserted.meta.changes) return fail(c,409,'Order must be ready for pickup and the selected partner must be approved, online and sharing a fresh GPS location.');
   } catch { return fail(c,409,'Order already has a delivery assignment or is no longer available.'); }
