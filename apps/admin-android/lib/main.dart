@@ -58,9 +58,9 @@ class _HomeState extends State<Home>{
  int selectedTab=0;
  static const base='https://admin.s-d.us.ci/api/v1/ops';
  static const store=FlutterSecureStorage();
- String? token;String message='';bool busy=false,showPassword=false;Map overview={},mapData={};List restaurants=[],partners=[],orders=[];Timer? mapTimer;
+ String? token;String message='';bool busy=false,showPassword=false;Map overview={},mapData={};List restaurants=[],partners=[],orders=[],offers=[];Timer? mapTimer;\n String offerDiscountType='percent';\n final offerCode=TextEditingController(),offerTitle=TextEditingController(),offerDescription=TextEditingController(),offerValue=TextEditingController(text:'10'),offerMinimum=TextEditingController(text:'0'),offerCap=TextEditingController(),offerMaxUses=TextEditingController();
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
- Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
+ Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):method=='PATCH'?http.patch(u,headers:h,body:jsonEncode(body??{})):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
  static const allowedAdminEmail='chsandeep829@gmail.com';
  Future<void> login()async{
   if (!bitewayFirebaseReady) throw Exception('Firebase is still starting. Please try again in a moment.');
@@ -98,7 +98,7 @@ class _HomeState extends State<Home>{
   await store.write(key: 'bw_admin_token', value: token);
   try { await refresh(); } catch (_) { token=null; await store.delete(key:'bw_admin_token'); await FirebaseAuth.instance.signOut(); await GoogleSignIn().signOut(); rethrow; }
  }
- Future<void> refresh()async{final a=await api('/admin/overview'),b=await api('/admin/restaurants'),c=await api('/admin/delivery'),d=await api('/admin/orders'),m=await api('/admin/map');overview=a;restaurants=b['items']??[];partners=c['items']??[];orders=d['items']??[];mapData=m;if(mounted)setState((){});}
+ Future<void> refresh()async{final a=await api('/admin/overview'),b=await api('/admin/restaurants'),c=await api('/admin/delivery'),d=await api('/admin/orders'),m=await api('/admin/map'),o=await api('/admin/offers');overview=a;restaurants=b['items']??[];partners=c['items']??[];orders=d['items']??[];mapData=m;offers=o['items']??[];if(mounted)setState((){});}\n Future<void> createOffer()async{final value=int.tryParse(offerValue.text.trim());final minimum=(double.tryParse(offerMinimum.text.trim())??0)*100;final cap=offerCap.text.trim().isEmpty?null:(double.tryParse(offerCap.text.trim())??-1)*100;final uses=offerMaxUses.text.trim().isEmpty?null:int.tryParse(offerMaxUses.text.trim());if(value==null||minimum<0||(cap!=null&&cap<100)||(uses!=null&&uses<1))throw Exception('Enter valid discount, minimum order and limits.');await api('/admin/offers',method:'POST',body:{'code':offerCode.text,'title':offerTitle.text,'description':offerDescription.text,'discountType':offerDiscountType,'discountValue':value,'minSubtotalPaise':minimum.round(),'maxDiscountPaise':cap?.round(),'maxUses':uses,'perUserLimit':1});offerCode.clear();offerTitle.clear();offerDescription.clear();offerCap.clear();offerMaxUses.clear();await refresh();}\n Future<void> toggleOffer(Map offer,bool active)async{await api('/admin/offers/${offer['id']}',method:'PATCH',body:{'isActive':active});await refresh();}
  Future<void> restore() async {
   try {
     token=await store.read(key:'bw_admin_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_admin_token');}}if(mounted)setState((){});
@@ -135,8 +135,16 @@ Widget _buildTabPage(int index) {
   for(final o in orders.where((x)=>x['status']=='ready_for_pickup')) FilledButton(onPressed:busy?null:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),child:Text('Assign partner to #${o['orderNumber']}')),
  ]);
  default: return ListView(padding:const EdgeInsets.all(16),children:[
-  const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.local_offer_rounded,title:'Biteway Offers',subtitle:'Promotion campaign control centre.'),
-  const Card(child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.sell_outlined,size:46),SizedBox(height:10),Text('Offer engine not configured',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),SizedBox(height:6),Text('Create and manage campaigns after the secure offer API and discount validation are deployed. No fake discounts are shown.',textAlign:TextAlign.center)]))),
+  const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.local_offer_rounded,title:'Biteway Offers',subtitle:'Create secure coupons for customers.'),
+  const Text('Create offer',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+  field('Coupon code (e.g. BITE10)',offerCode),field('Offer title',offerTitle),field('Short description',offerDescription),
+  DropdownButtonFormField<String>(value:offerDiscountType,decoration:const InputDecoration(labelText:'Discount type'),items:const [DropdownMenuItem(value:'percent',child:Text('Percentage discount')),DropdownMenuItem(value:'fixed',child:Text('Fixed amount discount'))],onChanged:(v)=>setState(()=>offerDiscountType=v??'percent')),
+  field(offerDiscountType=='percent'?'Discount percentage':'Discount amount in ₹',offerValue),field('Minimum order amount in ₹',offerMinimum),
+  if(offerDiscountType=='percent')field('Maximum discount cap in ₹ (optional)',offerCap),field('Total uses limit (optional)',offerMaxUses),
+  FilledButton.icon(onPressed:busy?null:()=>act(createOffer),icon:const Icon(Icons.add),label:const Text('Publish offer')),
+  const Divider(height:30),const Text('Campaigns',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+  if(offers.isEmpty)const Padding(padding:EdgeInsets.all(16),child:Text('No offers created yet.')),
+  for(final o in offers)Card(child:SwitchListTile(value:o['isActive']==true,onChanged:busy?null:(v)=>act(()=>toggleOffer(o,v)),title:Text('${o['code']} · ${o['title']}'),subtitle:Text('${o['discountType']=='percent'?' ${o['discountValue']}% off':'₹${(o['discountValue']/100).toStringAsFixed(2)} off'} · used ${o['usedCount']} times · min ₹${(o['minSubtotalPaise']/100).toStringAsFixed(2)}'))),
  ]);
  }
 }
