@@ -21,7 +21,7 @@ class BitewayBottomNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safeIndex = selectedIndex.clamp(0, items.length - 1);
+    final safeIndex = selectedIndex.clamp(0, items.length - 1).toInt();
     return NavigationBar(
       selectedIndex: safeIndex,
       onDestinationSelected: onDestinationSelected,
