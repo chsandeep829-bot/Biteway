@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:maplibre_gl/maplibre_gl.dart';
-import 'package:biteway_shared_models/biteway_shared_models.dart';
-import 'package:biteway_shared_services/biteway_shared_services.dart';
+import 'package:biteway_shared_models/shared_models.dart';
+import 'package:biteway_shared_services/shared_services.dart';
 
 class BitewayLocation {
   final double latitude;
