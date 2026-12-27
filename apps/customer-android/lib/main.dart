@@ -304,7 +304,7 @@ Widget _buildTabPage(int index) {
       if(token!=null)IconButton(onPressed:()async{trackingTimer?.cancel();trackingTimer=null;token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout)),
       if(guestMode&&!verified)TextButton(onPressed:showAuth,child:const Text('Sign in'))
     ]),
-    body:IndexedStack(index:selectedTab,children:[!verified&&!guestMode
+    body:IndexedStack(index:(verified || guestMode)?selectedTab:0,children:[!verified&&!guestMode
       ?SafeArea(child:LayoutBuilder(builder:(context,box)=>SingleChildScrollView(child:Column(children:[
         SizedBox(height:box.maxHeight*.40,child:Stack(fit:StackFit.expand,children:[
           Image.network('https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=1200&auto=format&fit=crop',fit:BoxFit.cover,
