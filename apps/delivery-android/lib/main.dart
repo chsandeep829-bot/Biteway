@@ -52,7 +52,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yl-mvufkU',storage=FlutterSecureStorage();
  String? token,email;bool verified=false;String notice='';bool busy=false,showPassword=false;Map? profile;List jobs=[];
  final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
- String vehicle='bike';
+ String vehicle='bike', selectedLanguage='English'; bool rememberShift=true;
  Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool auth=true})async{
   final h=<String,String>{'Content-Type':'application/json'};if(auth&&token!=null)h['Authorization']='Bearer $token';
   final u=Uri.parse('$api$path');final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{})));
@@ -106,7 +106,20 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
    Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>run(resetPassword),child:const Text('Forgot Password?',style:TextStyle(color:Color(0xFFFFC247),decoration:TextDecoration.underline)))),
    CheckboxListTile(contentPadding:EdgeInsets.zero,value:rememberShift,onChanged:(v)=>setState(()=>rememberShift=v??false),title:const Text('Keep me logged in for my shift',style:TextStyle(color:Colors.white)),controlAffinity:ListTileControlAffinity.leading,activeColor:const Color(0xFFFFB52E)),
    const SizedBox(height:8),SizedBox(height:58,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:const Color(0xFFFFA500),foregroundColor:const Color(0xFF111827),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('SIGN IN   ›',style:TextStyle(fontSize:19,fontWeight:FontWeight.w900)))),
-   const SizedBox(height:20),Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:const Color(0xFF1D2939),borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFF39485B))),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Text('Not a partner yet?',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:Colors.white)),const SizedBox(height:12),FilledButton(style:FilledButton.styleFrom(backgroundColor:const Color(0xFFB7E84A),foregroundColor:const Color(0xFF142018),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Apply to Join Biteway  •  Flexible Hours & Weekly Payouts',textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.bold))])),
+   const SizedBox(height:20),
+   Container(
+     padding:const EdgeInsets.all(16),
+     decoration:BoxDecoration(color:const Color(0xFF1D2939),borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFF39485B))),
+     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       const Text('Not a partner yet?',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:Colors.white)),
+       const SizedBox(height:12),
+       FilledButton(
+         style:FilledButton.styleFrom(backgroundColor:const Color(0xFFB7E84A),foregroundColor:const Color(0xFF142018),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
+         onPressed:busy?null:()=>run(()=>authenticate(true)),
+         child:const Text('Apply to Join Biteway  •  Flexible Hours & Weekly Payouts',textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.bold))
+       )
+     ])
+   ),
    const SizedBox(height:18),Center(child:OutlinedButton.icon(onPressed:()=>setState(()=>notice='Contact delivery partner support through the Biteway help channel.'),icon:const Icon(Icons.mail_outline),label:const Text('Partner Email Support')))
  ]))))
  :ListView(padding:const EdgeInsets.all(18),children:[
