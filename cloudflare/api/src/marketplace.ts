@@ -110,7 +110,6 @@ async function autoAssignReadyOrders(db: D1Database, assignedBy: string) {
     const dLat=Number(order.dropLatitude),dLon=Number(order.dropLongitude);
     if(![pLat,pLon,dLat,dLon].every(Number.isFinite))continue;
     const ranked=available.map(partner=>{
-      if(partner.active.length>=3)return null;
       const pickupDistance=distanceKm(partner.latitude,partner.longitude,pLat,pLon);
       const samePickup=partner.active.some((job:any)=>job.restaurantId===String(order.restaurantId));
       let routeDetour=Number.POSITIVE_INFINITY;
@@ -122,16 +121,14 @@ async function autoAssignReadyOrders(db: D1Database, assignedBy: string) {
           const via=pickupDistance+distanceKm(pLat,pLon,dLat,dLon)+distanceKm(dLat,dLon,job.targetLatitude,job.targetLongitude);
           const detour=via-direct;
           if(detour<routeDetour)routeDetour=detour;
-          // New pickup must be close to the current rider-to-next-stop corridor.
           const toTarget=distanceKm(pLat,pLon,job.targetLatitude,job.targetLongitude);
           if(pickupDistance<=5 && toTarget<=5 && detour<=Math.max(3.5,direct*0.65+1.5))onRoute=true;
         }
       }
-      const compatible=partner.active.length===0 || (samePickup && pickupDistance<=5) || onRoute;
-      if(!compatible)return null;
+      const compatible=partner.active.length<3 && (partner.active.length===0 || (samePickup && pickupDistance<=5) || onRoute);
       const score=partner.active.length===0?pickupDistance:(samePickup?pickupDistance*0.25:routeDetour+pickupDistance*0.15);
-      return {partner,score};
-    }).filter(Boolean).sort((a:any,b:any)=>a.score-b.score);
+      return {partner,score,compatible};
+    }).filter((candidate)=>candidate.compatible).sort((a:any,b:any)=>a.score-b.score);
     for(const candidate of ranked){
       const partner=candidate.partner;
       try{
