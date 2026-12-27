@@ -121,7 +121,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
      ])
    ),
    const SizedBox(height:18),Center(child:OutlinedButton.icon(onPressed:()=>setState(()=>notice='Contact delivery partner support through the Biteway help channel.'),icon:const Icon(Icons.mail_outline),label:const Text('Partner Email Support')))
- ]))))
+ ])))))
  :ListView(padding:const EdgeInsets.all(18),children:[
    const PremiumHero(accent:Color(0xFFFFB52E),icon:Icons.delivery_dining_rounded,title:'Ride. Deliver. Earn.',subtitle:'Every delivery moves you forward.'),
    if(notice.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(notice,style:const TextStyle(color:Color(0xFFFF9A70)))),
