@@ -11,13 +11,14 @@ String? bitewayFirebaseStartupError;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Paint the first Flutter frame immediately; Firebase must never block app launch.
+  runApp(const BitewayDeliveryApp());
   try {
     await Firebase.initializeApp();
     bitewayFirebaseReady = true;
   } catch (error) {
     bitewayFirebaseStartupError = error.toString();
   }
-  runApp(const BitewayDeliveryApp());
 }
 class BitewayDeliveryApp extends StatelessWidget{
  const BitewayDeliveryApp({super.key});
