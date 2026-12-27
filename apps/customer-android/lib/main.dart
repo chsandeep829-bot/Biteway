@@ -79,6 +79,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   static const firebaseKey = 'AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg';
   static const storage = FlutterSecureStorage();
   String? token, email, selectedRestaurant, selectedAddressId;
+  String signInProvider = 'password';
   String notice = '';
   bool loading = false, verified = false, guestMode = false, loginPasswordVisible = false;
   List restaurants = [], categories = [], orders = [], addresses = [], offers = [];
@@ -111,6 +112,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       final saved = await storage.read(key:'biteway_id_token');
       if (saved != null) {
         token=saved;
+        signInProvider = await storage.read(key:'biteway_sign_in_provider') ?? 'password';
         try {
           await request('/auth/me');
           verified=true;
@@ -142,7 +144,9 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailValue,'password':password,'returnSecureToken':true})).timeout(const Duration(seconds:25));
     final d=jsonDecode(r.body) as Map<String,dynamic>;
     if(r.statusCode!=200)throw Exception(d['error']?['message']??'Firebase sign-in failed');
-    token=d['idToken']; email=emailValue; await storage.write(key:'biteway_id_token',value:token);
+    token=d['idToken']; email=emailValue; signInProvider='password';
+    await storage.write(key:'biteway_id_token',value:token);
+    await storage.write(key:'biteway_sign_in_provider',value:signInProvider);
     if(register){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Check your email for the Biteway verification link, then sign in.');}
     else {try{await request('/auth/firebase/session',method:'POST',body:{'idToken':token});verified=true;await loadAccount();await loadRestaurants();}catch(_){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Verify your email, then sign in again.');}}
     if(mounted)setState((){});
@@ -165,12 +169,121 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     token = await result.user?.getIdToken();
     if (token == null) throw Exception('Google sign-in did not return a Firebase ID token.');
     email = result.user?.email;
+    signInProvider = 'google.com';
     await storage.write(key: 'biteway_id_token', value: token);
+    await storage.write(key: 'biteway_sign_in_provider', value: signInProvider);
     await request('/auth/firebase/session', method: 'POST', body: {'idToken': token});
     verified = true;
     await loadAccount();
     await loadRestaurants();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _reauthenticateForAccountDeletion(String password) async {
+    if (signInProvider == 'password') {
+      if (password.isEmpty) throw Exception('Enter your current password to continue.');
+      final response = await http.post(
+        Uri.https('identitytoolkit.googleapis.com', '/v1/accounts:signInWithPassword', {'key': firebaseKey.trim()}),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'email': email, 'password': password, 'returnSecureToken': true}),
+      ).timeout(const Duration(seconds: 25));
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200) {
+        throw Exception(data['error']?['message'] ?? 'Could not verify your password.');
+      }
+      if ((data['email'] ?? '').toString().toLowerCase() != (email ?? '').toLowerCase()) {
+        throw Exception('The password belongs to a different account.');
+      }
+      token = data['idToken'] as String?;
+      if (token == null) throw Exception('Firebase did not return a fresh sign-in token.');
+    } else {
+      if (!bitewayFirebaseReady) throw Exception('Google sign-in is unavailable. Please try again.');
+      final account = await GoogleSignIn(
+        serverClientId: '984887748005-d64mafh9lldem67sec8120660dj3el5u.apps.googleusercontent.com',
+      ).signIn();
+      if (account == null) throw Exception('Google re-authentication was cancelled.');
+      if (account.email.toLowerCase() != (email ?? '').toLowerCase()) {
+        await GoogleSignIn().signOut();
+        throw Exception('Please re-authenticate with the same Google account used for Biteway.');
+      }
+      final googleAuth = await account.authentication;
+      final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      if (result.user?.email?.toLowerCase() != (email ?? '').toLowerCase()) {
+        throw Exception('Please re-authenticate with the same Google account used for Biteway.');
+      }
+      token = await result.user?.getIdToken(true);
+      if (token == null) throw Exception('Google sign-in did not return a fresh Firebase token.');
+    }
+    await storage.write(key: 'biteway_id_token', value: token);
+  }
+
+  Future<void> showDeleteAccount() async {
+    if (token == null || !verified) return;
+    final passwordController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Biteway account?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('This permanently deletes your sign-in account and removes your saved addresses and profile details. Completed order records are anonymized and retained for operational and legal records.'),
+            const SizedBox(height: 12),
+            if (signInProvider == 'password')
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Current password', border: OutlineInputBorder()),
+              )
+            else
+              const Text('You will be asked to sign in again with the same Google account.'),
+            const SizedBox(height: 8),
+            const Text('You cannot undo this action.', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Keep account')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Continue to delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      passwordController.dispose();
+      return;
+    }
+    if (mounted) setState(() { loading = true; notice = 'Verifying your sign-in…'; });
+    try {
+      await _reauthenticateForAccountDeletion(passwordController.text);
+      await request('/account', method: 'DELETE');
+      trackingTimer?.cancel();
+      try { await FirebaseAuth.instance.signOut(); } catch (_) {}
+      try { await GoogleSignIn().signOut(); } catch (_) {}
+      await storage.delete(key: 'biteway_id_token');
+      await storage.delete(key: 'biteway_sign_in_provider');
+      token = null;
+      email = null;
+      verified = false;
+      guestMode = false;
+      signInProvider = 'password';
+      addresses = [];
+      orders = [];
+      cart.clear();
+      selectedAddressId = null;
+      selectedRestaurant = null;
+      selectedTab = 0;
+      if (mounted) setState(() => notice = 'Your Biteway account has been deleted.');
+    } catch (error) {
+      if (mounted) setState(() => notice = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      passwordController.dispose();
+      if (mounted) setState(() => loading = false);
+    }
   }
 
   Future<void> loadAccount() async {
@@ -310,6 +423,13 @@ Widget _buildTabPage(int index) {
   if(addresses.isEmpty) const Text('No saved addresses yet.'),
   for(final a in addresses) Card(color:Colors.white,child:ListTile(leading:const Icon(Icons.location_on,color:BitewayApp.orange),title:Text(a['label']??'Address',style:const TextStyle(color:Color(0xFF171923))),subtitle:Text('${a['addressLine']}, ${a['city']} · ${a['postalCode']}',style:const TextStyle(color:Color(0xFF777B84))),trailing:a['isDefault']==true?const Icon(Icons.check_circle,color:BitewayApp.orange):null)),
   if(token!=null) FilledButton.icon(onPressed:showAddressSetup,icon:const Icon(Icons.add_location_alt),label:const Text('Add / change address')),
+  if(token!=null) const SizedBox(height:20),
+  if(token!=null) OutlinedButton.icon(
+    onPressed: loading ? null : showDeleteAccount,
+    icon: const Icon(Icons.delete_forever_outlined, color: Colors.redAccent),
+    label: const Text('Delete my account', style: TextStyle(color: Colors.redAccent)),
+    style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.redAccent)),
+  ),
   if(token==null) FilledButton(onPressed:showAuth,child:const Text('Sign in')),
  ]);
  }
@@ -320,7 +440,7 @@ Widget _buildTabPage(int index) {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor:const Color(0xFFF7F7F5),
     appBar:AppBar(backgroundColor:const Color(0xFFF7F7F5),foregroundColor:const Color(0xFF171923),elevation:0,title:const Text('♡  BITEWAY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:.4)),actions:[
-      if(token!=null)IconButton(onPressed:()async{trackingTimer?.cancel();trackingTimer=null;token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout)),
+      if(token!=null)IconButton(onPressed:()async{trackingTimer?.cancel();trackingTimer=null;token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');await storage.delete(key:'biteway_sign_in_provider');setState((){});},icon:const Icon(Icons.logout)),
       if(guestMode&&!verified)TextButton(onPressed:showAuth,child:const Text('Sign in'))
     ]),
     body:IndexedStack(index:(verified || guestMode)?selectedTab:0,children:[!verified&&!guestMode
