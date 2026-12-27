@@ -165,13 +165,16 @@ ops.get('/delivery/me', async (c) => {
 });
 ops.post('/delivery/online', async (c) => {
   const a=c.get('actor');let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
-  const r=await c.env.BITEWAY_DB.prepare("UPDATE delivery_profiles SET is_online=?,latitude=CASE WHEN ?=1 THEN latitude ELSE NULL END,longitude=CASE WHEN ?=1 THEN longitude ELSE NULL END,location_updated_at=CASE WHEN ?=1 THEN location_updated_at ELSE NULL END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND status='approved'").bind(b.online?1:0,b.online?1:0,b.online?1:0,b.online?1:0,a.id).run();
+  if(typeof b.online!=='boolean') return fail(c,400,'Online status must be true or false.');
+  const online=b.online;
+  const r=await c.env.BITEWAY_DB.prepare("UPDATE delivery_profiles SET is_online=?,latitude=CASE WHEN ?=1 THEN latitude ELSE NULL END,longitude=CASE WHEN ?=1 THEN longitude ELSE NULL END,location_updated_at=CASE WHEN ?=1 THEN location_updated_at ELSE NULL END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND status='approved'").bind(online?1:0,online?1:0,online?1:0,online?1:0,a.id).run();
   if(!r.meta.changes) return fail(c,403,'Only approved delivery partners can go online.');
   return c.json({online:Boolean(b.online)});
 });
 ops.post('/delivery/location', async (c) => {
   const a=c.get('actor');let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
-  const latitude=Number(b.latitude),longitude=Number(b.longitude);
+  if(typeof b.latitude!=='number'||typeof b.longitude!=='number') return fail(c,400,'GPS coordinates must be numeric.');
+  const latitude=b.latitude,longitude=b.longitude;
   if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180) return fail(c,400,'Valid GPS coordinates are required.');
   const result=await c.env.BITEWAY_DB.prepare("UPDATE delivery_profiles SET latitude=?,longitude=?,location_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND status='approved' AND is_online=1").bind(latitude,longitude,a.id).run();
   if(!result.meta.changes) return fail(c,403,'Only approved online delivery partners can share live location.');
