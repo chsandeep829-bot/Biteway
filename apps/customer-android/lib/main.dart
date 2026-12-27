@@ -199,7 +199,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         Text(restaurant['name'],style:const TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:12),
         for(final cat in (d['categories'] as List)) ...[
           Text(cat['name'],style:const TextStyle(color:BitewayApp.orange,fontSize:19,fontWeight:FontWeight.bold)),
-          for(final item in (cat['items'] as List)) ListTile(title:Text(item['name']),subtitle:Text('₹${(item['pricePaise']/100).toStringAsFixed(2)}'),trailing:IconButton(icon:const Icon(Icons.add_circle,color:BitewayApp.orange),onPressed:(){setState((){final id=item['id'];cart[id]={'item':item,'quantity':(cart[id]?['quantity']??0)+1};});Navigator.pop(ctx);}))
+          for(final item in (cat['items'] as List)) ListTile(title:Text(item['name']),subtitle:Text('₹${(item['pricePaise']/100).toStringAsFixed(2)}'),trailing:IconButton(icon:const Icon(Icons.add_circle,color:BitewayApp.orange),onPressed:(){setState((){final id=item['id'];cart[id]={'item':item,'quantity':(cart[id]?['quantity']??0)+1};});}))
         ]
       ]))));
     }catch(e){setState(()=>notice=e.toString());}
