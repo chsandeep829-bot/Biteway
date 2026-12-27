@@ -96,3 +96,4 @@ class _PartnerHomeState extends State<PartnerHome>{
  ]));
 
 }
+
