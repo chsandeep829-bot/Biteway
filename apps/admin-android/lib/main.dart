@@ -110,12 +110,33 @@ class _HomeState extends State<Home>{
  Future<void> toggleOffer(Map offer,bool active)async{await api('/admin/offers/${offer['id']}',method:'PATCH',body:{'isActive':active});await refresh();}
  Future<void> restore() async {
   try {
-    token=await store.read(key:'bw_admin_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_admin_token');}}if(mounted)setState((){});
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser != null && !BitewayAdminAccess.isAuthorized(currentUser)) {
+      await FirebaseAuth.instance.signOut();
+      await GoogleSignIn().signOut();
+      token = null;
+      await store.delete(key: 'bw_admin_token');
+      message = 'This account is not authorized to access the admin portal.';
+    } else {
+      token = await store.read(key: 'bw_admin_token');
+      if (token != null) {
+        try {
+          await refresh();
+        } catch (_) {
+          token = null;
+          await store.delete(key: 'bw_admin_token');
+          if (currentUser != null) {
+            await FirebaseAuth.instance.signOut();
+            await GoogleSignIn().signOut();
+          }
+        }
+      }
+    }
   } catch (error) {
     if (mounted) setState(() => message = 'Startup recovery: $error');
   }
   if (mounted) setState(() {});
-}
+ }
  @override void initState(){super.initState();restore();mapTimer=Timer.periodic(const Duration(seconds:15),(_)=>refreshMap());}
  Future<void> refreshMap()async{if(token==null)return;try{final m=await api('/admin/map');if(mounted)setState(()=>mapData=m);}catch(_){}}
  bool partnerLocationFresh(Map p){
