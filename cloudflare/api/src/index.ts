@@ -215,7 +215,7 @@ app.get('/api/v1/restaurants', async (c) => {
 
   const rows = await c.env.BITEWAY_DB.prepare(
     `SELECT r.id, r.name, r.slug, r.description, r.cuisine_types AS cuisineTypes,
-            rl.city, rl.state, rl.postal_code AS postalCode
+            rl.city, rl.state, rl.postal_code AS postalCode, rl.latitude, rl.longitude
      FROM restaurants r
      JOIN restaurant_locations rl ON rl.id = (
        SELECT loc.id FROM restaurant_locations loc
@@ -288,7 +288,7 @@ app.get('/api/v1/addresses', async (c) => {
   const auth = await getAppUser(c);
   if ('error' in auth) return auth.error;
   const result = await c.env.BITEWAY_DB.prepare(
-    'SELECT id, label, recipient_name AS recipientName, phone_e164 AS phone, address_line AS addressLine, locality, city, state, postal_code AS postalCode, is_default AS isDefault, created_at AS createdAt FROM customer_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC',
+    'SELECT id, label, recipient_name AS recipientName, phone_e164 AS phone, address_line AS addressLine, locality, city, state, postal_code AS postalCode, latitude, longitude, is_default AS isDefault, created_at AS createdAt FROM customer_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC',
   ).bind(auth.user.id).all<any>();
   return c.json({ items: (result.results || []).map((row: any) => ({ ...row, isDefault: Boolean(row.isDefault) })) });
 });
@@ -308,6 +308,9 @@ app.post('/api/v1/addresses', async (c) => {
   const state = cleanText(body.state, 100);
   const postalCode = cleanText(body.postalCode, 6);
   const label = cleanText(body.label, 40) || 'Home';
+  const latitude = body.latitude == null ? null : Number(body.latitude);
+  const longitude = body.longitude == null ? null : Number(body.longitude);
+  if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return jsonError(c, 400, 'Location coordinates are invalid.');
   if (!recipientName || !phone || !addressLine || !city || !state || !/^\d{6}$/.test(postalCode)) {
     return jsonError(c, 400, 'Provide recipient name, valid phone, address, city, state and a 6-digit Indian PIN code.');
   }
@@ -321,10 +324,10 @@ app.post('/api/v1/addresses', async (c) => {
   const statements = [];
   if (isDefault) statements.push(db.prepare('UPDATE customer_addresses SET is_default = 0 WHERE user_id = ?').bind(auth.user.id));
   statements.push(db.prepare(
-    'INSERT INTO customer_addresses (id, user_id, label, recipient_name, phone_e164, address_line, locality, city, state, postal_code, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).bind(id, auth.user.id, label, recipientName, phone, addressLine, locality || null, city, state, postalCode, isDefault ? 1 : 0));
+    'INSERT INTO customer_addresses (id, user_id, label, recipient_name, phone_e164, address_line, locality, city, state, postal_code, latitude, longitude, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, auth.user.id, label, recipientName, phone, addressLine, locality || null, city, state, postalCode, latitude, longitude, isDefault ? 1 : 0));
   await db.batch(statements);
-  return c.json({ id, label, recipientName, phone, addressLine, locality, city, state, postalCode, isDefault }, 201);
+  return c.json({ id, label, recipientName, phone, addressLine, locality, city, state, postalCode, latitude, longitude, isDefault }, 201);
 });
 
 app.delete('/api/v1/addresses/:id', async (c) => {
