@@ -74,8 +74,8 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   token=idToken;
   refreshToken=newRefreshToken??refreshToken;
   if(rememberLogin&&token!=null&&refreshToken!=null){
-   await storage.write(key:'biteway_delivery_token',value:token);
-   await storage.write(key:'biteway_delivery_refresh_token',value:refreshToken);
+   await storage.write(key:'biteway_delivery_token',value:token!);
+   await storage.write(key:'biteway_delivery_refresh_token',value:refreshToken!);
    await storage.write(key:'biteway_delivery_remember_login',value:'true');
   }else{
    await storage.delete(key:'biteway_delivery_token');
