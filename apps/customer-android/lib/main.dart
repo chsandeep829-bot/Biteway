@@ -148,7 +148,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     if (!bitewayFirebaseReady) {
       throw Exception('Google sign-in is temporarily unavailable. Use email sign-in; startup details: ${bitewayFirebaseStartupError ?? "Firebase unavailable"}');
     }
-    final account = await GoogleSignIn().signIn();
+    final account = await GoogleSignIn(serverClientId: '984887748005-d64mafh9lldem67sec8120660dj3el5u.apps.googleusercontent.com').signIn();
     if (account == null) return;
     final googleAuth = await account.authentication;
     final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
