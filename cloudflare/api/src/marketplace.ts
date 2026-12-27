@@ -427,8 +427,16 @@ ops.post('/admin/orders/:orderId/assign', async (c) => {
   const orderId=c.req.param('orderId');
   try {
     const inserted=await c.env.BITEWAY_DB.prepare(
-      "INSERT INTO order_assignments (id,order_id,delivery_partner_id,assigned_by,status) SELECT ?,o.id,d.user_id,?,'assigned' FROM orders o JOIN delivery_profiles d ON d.user_id=? WHERE o.id=? AND o.status='ready_for_pickup' AND d.status='approved' AND d.is_online=1 AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
-        AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))"
+      `INSERT INTO order_assignments (id,order_id,delivery_partner_id,assigned_by,status)
+       SELECT ?,o.id,d.user_id,?,'assigned'
+       FROM orders o JOIN delivery_profiles d ON d.user_id=?
+       WHERE o.id=? AND o.status='ready_for_pickup'
+         AND d.status='approved' AND d.is_online=1
+         AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL
+         AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
+         AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.order_id=o.id)
+         AND NOT EXISTS (SELECT 1 FROM order_assignments x
+           WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))`
     ).bind(crypto.randomUUID(),a.id,partnerId,orderId).run();
     if(!inserted.meta.changes) return fail(c,409,'Order must be ready for pickup and the selected partner must be approved, online and sharing a fresh GPS location.');
   } catch { return fail(c,409,'Order already has a delivery assignment or is no longer available.'); }
