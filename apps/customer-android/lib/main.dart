@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -83,6 +84,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   final search = TextEditingController(), pin = TextEditingController(), loginEmail = TextEditingController(), loginPassword = TextEditingController();
   final recipient = TextEditingController(), phone = TextEditingController(), line = TextEditingController(), locality = TextEditingController(), city = TextEditingController(), state = TextEditingController(text: 'Andhra Pradesh');
   double? addressLatitude, addressLongitude;
+  Timer? trackingTimer;
 
   Future<Map<String,dynamic>> request(String path, {String method='GET', Map<String,dynamic>? body, bool auth=true}) async {
     final headers = <String,String>{'Content-Type':'application/json'};
@@ -169,6 +171,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   Future<void> loadAccount() async {
     final a=await request('/addresses'),o=await request('/orders');
     addresses=a['items']??[];orders=o['items']??[];
+    trackingTimer?.cancel();trackingTimer=Timer.periodic(const Duration(seconds:20),(_)async{if(token==null)return;try{final latest=await request('/orders');if(mounted)setState(()=>orders=latest['items']??[]);}catch(_){}});
     if(addresses.isEmpty && verified){Future.delayed(const Duration(milliseconds:900),(){if(mounted && verified && addresses.isEmpty)showAddressSetup();});}
   }
   Future<void> openMenu(Map restaurant) async {
@@ -236,6 +239,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     ]))));
   }
   @override
+  void dispose(){trackingTimer?.cancel();search.dispose();pin.dispose();loginEmail.dispose();loginPassword.dispose();recipient.dispose();phone.dispose();line.dispose();locality.dispose();city.dispose();state.dispose();super.dispose();}
+  @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor:const Color(0xFFF7F7F5),
     appBar:AppBar(backgroundColor:const Color(0xFFF7F7F5),foregroundColor:const Color(0xFF171923),elevation:0,title:const Text('♡  BITEWAY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:.4)),actions:[
@@ -286,7 +291,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         if(loading)const Center(child:CircularProgressIndicator()),
         for(final r in restaurants)Card(color:Colors.white,child:ListTile(leading:const CircleAvatar(child:Icon(Icons.restaurant)),title:Text(r['name'],style:const TextStyle(color:Color(0xFF171923))),subtitle:Text('${r['city']} · ${(r['cuisineTypes'] as List).join(' · ')}'),trailing:const Icon(Icons.chevron_right),onTap:()=>openMenu(r))),
         const SizedBox(height:18),Card(color:Colors.white,child:ListTile(title:Text('Cart · ₹${(subtotal/100).toStringAsFixed(2)}',style:const TextStyle(color:Color(0xFF171923))),subtitle:Text('${cart.length} item types · COD'),trailing:FilledButton(onPressed:cart.isEmpty?null:showCheckout,child:const Text('Checkout')))),
-        if(token!=null)...[const SizedBox(height:16),const Text('Your orders',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),for(final o in orders)ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text(o['status']),trailing:Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}'))]
+        if(token!=null)...[const SizedBox(height:16),const Text('Your orders',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),for(final o in orders)...[ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text(o['status']),trailing:Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}')),if(o['deliveryLatitude']!=null&&o['deliveryLongitude']!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${o['deliveryLatitude']}'),longitude:double.parse('${o['deliveryLongitude']}'),color:'#FF5B45',label:'Delivery partner'),if(o['restaurantLatitude']!=null&&o['restaurantLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['restaurantLatitude']}'),longitude:double.parse('${o['restaurantLongitude']}'),color:'#11A6A0',label:'Restaurant'),if(o['customerLatitude']!=null&&o['customerLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['customerLatitude']}'),longitude:double.parse('${o['customerLongitude']}'),color:'#FFB52E',label:'Delivery address')]))]]
       ])
   );
 }
