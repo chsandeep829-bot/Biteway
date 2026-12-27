@@ -76,7 +76,7 @@ class _HomeState extends State<Home>{
   message='If the account is registered, a password reset link has been sent to its inbox.';
  }
  Future<void> loginWithGoogle() async {
-  final account = await GoogleSignIn().signIn(); if (account == null) return;
+  final account = await GoogleSignIn(serverClientId: '984887748005-d64mafh9lldem67sec8120660dj3el5u.apps.googleusercontent.com').signIn(); if (account == null) return;
   final googleAuth = await account.authentication;
   final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
   final result = await FirebaseAuth.instance.signInWithCredential(credential);
