@@ -64,7 +64,19 @@ class _HomeState extends State<Home>{
  String offerDiscountType='percent';
  final offerCode=TextEditingController(),offerTitle=TextEditingController(),offerDescription=TextEditingController(),offerValue=TextEditingController(text:'10'),offerMinimum=TextEditingController(text:'0'),offerCap=TextEditingController(),offerMaxUses=TextEditingController();
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
- Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):method=='PATCH'?http.patch(u,headers:h,body:jsonEncode(body??{})):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
+ Future<void> _syncAdminToken()async{
+  final user=FirebaseAuth.instance.currentUser;
+  if(user==null)return;
+  if(!BitewayAdminAccess.isAuthorized(user))throw Exception('This account is not authorized to access the admin portal.');
+  final fresh=await user.getIdToken();
+  if(fresh!=null&&fresh!=token){token=fresh;await store.write(key:'bw_admin_token',value:token);}
+ }
+ Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{
+  await _syncAdminToken();
+  final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);
+  final r=await(method=='GET'?http.get(u,headers:h):method=='PATCH'?http.patch(u,headers:h,body:jsonEncode(body??{})):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));
+  final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;
+ }
  Future<void> login()async{
   if (!bitewayFirebaseReady) throw Exception('Firebase is still starting. Please try again in a moment.');
   final credential=await FirebaseAuth.instance.signInWithEmailAndPassword(email:email.text.trim(),password:password.text);
@@ -117,20 +129,21 @@ class _HomeState extends State<Home>{
       token = null;
       await store.delete(key: 'bw_admin_token');
       message = 'This account is not authorized to access the admin portal.';
-    } else {
-      token = await store.read(key: 'bw_admin_token');
-      if (token != null) {
-        try {
-          await refresh();
-        } catch (_) {
-          token = null;
-          await store.delete(key: 'bw_admin_token');
-          if (currentUser != null) {
-            await FirebaseAuth.instance.signOut();
-            await GoogleSignIn().signOut();
-          }
-        }
+    } else if(currentUser!=null) {
+      try {
+        token=await currentUser.getIdToken(true);
+        if(token==null)throw Exception('Could not restore the administrator session.');
+        await store.write(key:'bw_admin_token',value:token);
+        await refresh();
+      } catch (_) {
+        token=null;
+        await store.delete(key:'bw_admin_token');
+        await FirebaseAuth.instance.signOut();
+        await GoogleSignIn().signOut();
       }
+    } else {
+      token=null;
+      await store.delete(key:'bw_admin_token');
     }
   } catch (error) {
     if (mounted) setState(() => message = 'Startup recovery: $error');
