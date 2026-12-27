@@ -16,12 +16,6 @@ dependencies:
   maplibre_gl: ^0.28.1
   url_launcher: ^6.3.2
   flutter_secure_storage: ^9.2.2
-  biteway_shared_models:
-    path: ../../packages/shared_models
-  biteway_shared_services:
-    path: ../../packages/shared_services
-  biteway_shared_widgets:
-    path: ../../packages/shared_widgets
 dev_dependencies:
   flutter_test:
     sdk: flutter
