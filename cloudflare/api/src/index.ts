@@ -157,6 +157,82 @@ app.get('/api/v1/auth/me', async (c) => {
   }
 });
 
+app.delete('/api/v1/account', async (c) => {
+  const claims = await requireFirebase(c);
+  if (!claims) return jsonError(c, 401, 'Sign in again before deleting your account.');
+  const authTime = Number(claims.auth_time || 0);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(authTime) || authTime <= 0 || nowSeconds - authTime > 300) {
+    return jsonError(c, 401, 'For your security, sign in again immediately before deleting your account.');
+  }
+  if (claims.email_verified !== true) {
+    return jsonError(c, 403, 'Verify your email before deleting your account.');
+  }
+
+  const firebaseUid = String(claims.user_id || claims.sub);
+  const db = c.env.BITEWAY_DB;
+  const user = await db.prepare(
+    'SELECT id, role, status FROM users WHERE firebase_uid = ? LIMIT 1',
+  ).bind(firebaseUid).first<any>();
+  if (!user || user.status !== 'active') return jsonError(c, 404, 'Active Biteway customer account not found.');
+  if (user.role !== 'customer') {
+    return jsonError(c, 403, 'Partner and administrator accounts must be closed through the appropriate support process.');
+  }
+
+  const activeOrders = await db.prepare(
+    "SELECT COUNT(*) AS count FROM orders WHERE customer_id = ? AND status IN ('placed','accepted','preparing','ready_for_pickup','picked_up')",
+  ).bind(user.id).first<any>();
+  if (Number(activeOrders?.count || 0) > 0) {
+    return jsonError(c, 409, 'You have active orders. Please wait until they are completed or cancelled before deleting your account.');
+  }
+
+  const idToken = (c.req.header('Authorization') || '').replace(/^Bearer\\s+/i, '');
+  let firebaseResponse: Response;
+  try {
+    firebaseResponse = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${encodeURIComponent(c.env.FIREBASE_WEB_API_KEY)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(12000),
+      },
+    );
+  } catch {
+    return jsonError(c, 503, 'Firebase account deletion is temporarily unavailable. No Biteway data was changed.');
+  }
+  if (!firebaseResponse.ok) {
+    let firebaseError = '';
+    try {
+      const payload = await firebaseResponse.json<any>();
+      firebaseError = String(payload?.error?.message || '');
+    } catch { /* Keep the public error generic. */ }
+    if (firebaseError.includes('TOKEN_EXPIRED') || firebaseError.includes('REQUIRES_RECENT_LOGIN') ||
+        firebaseError.includes('INVALID_ID_TOKEN')) {
+      return jsonError(c, 401, 'Your sign-in has expired. Sign in again, then retry account deletion.');
+    }
+    console.error('Firebase account deletion rejected:', firebaseError || firebaseResponse.status);
+    return jsonError(c, 502, 'Firebase could not delete the sign-in account. Biteway profile data was not changed.');
+  }
+
+  const anonymizedEmail = `deleted+${String(user.id).replace(/[^a-zA-Z0-9_-]/g, '')}@deleted.biteway.invalid`;
+  try {
+    await db.batch([
+      db.prepare(
+        "UPDATE users SET firebase_uid = NULL, email = ?, phone_e164 = NULL, full_name = 'Deleted customer', status = 'suspended', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND role = 'customer'",
+      ).bind(anonymizedEmail, user.id),
+      db.prepare('DELETE FROM customer_addresses WHERE user_id = ?').bind(user.id),
+      db.prepare('UPDATE orders SET customer_note = NULL WHERE customer_id = ?').bind(user.id),
+      db.prepare('UPDATE order_events SET actor_user_id = NULL WHERE actor_user_id = ?').bind(user.id),
+    ]);
+  } catch (error) {
+    console.error('Customer account anonymization failed after Firebase deletion:', error instanceof Error ? error.message : 'unknown');
+    return jsonError(c, 500, 'Your sign-in account was deleted, but some Biteway records need support assistance. Contact Biteway support.');
+  }
+
+  return c.json({ deleted: true, retainedOrderHistory: true });
+});
+
 app.post('/api/v1/auth/email/verification', async (c) => {
   const claims = await requireFirebase(c);
   if (!claims) return jsonError(c, 401, 'Invalid or expired Firebase ID token.');
