@@ -68,58 +68,97 @@ function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// Assign ready orders to the nearest approved online rider with a fresh GPS fix.
-// A rider can hold only one active assignment at a time. Unassigned orders stay
-// queued and are retried whenever a rider sends a fresh location or completes a job.
+// Batch up to three active deliveries per approved online rider.
+// Prefer the exact same restaurant pickup; otherwise only offer a stop that
+// lies close to the rider's current route and adds a bounded detour.
 async function autoAssignReadyOrders(db: D1Database, assignedBy: string) {
-  const [orders, partners] = await Promise.all([
-    db.prepare(`SELECT o.id,
+  const [orders, partnerRows] = await Promise.all([
+    db.prepare(`SELECT o.id,o.restaurant_id AS restaurantId,ca.latitude AS dropLatitude,ca.longitude AS dropLongitude,
         (SELECT rl.latitude FROM restaurant_locations rl WHERE rl.restaurant_id=o.restaurant_id AND rl.is_active=1 AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL ORDER BY rl.created_at DESC LIMIT 1) AS pickupLatitude,
         (SELECT rl.longitude FROM restaurant_locations rl WHERE rl.restaurant_id=o.restaurant_id AND rl.is_active=1 AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL ORDER BY rl.created_at DESC LIMIT 1) AS pickupLongitude
-      FROM orders o
+      FROM orders o JOIN customer_addresses ca ON ca.id=o.delivery_address_id
       WHERE o.status='ready_for_pickup'
-        AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.order_id=o.id)
+        AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.order_id=o.id AND x.status IN ('assigned','accepted','picked_up'))
       ORDER BY o.created_at ASC LIMIT 50`).all<any>(),
-    db.prepare(`SELECT d.user_id AS userId,d.latitude,d.longitude
+    db.prepare(`SELECT d.user_id AS userId,d.latitude,d.longitude,
+        x.status AS activeStatus,o.restaurant_id AS activeRestaurantId,
+        CASE WHEN x.status='picked_up' THEN ca.latitude ELSE rl.latitude END AS targetLatitude,
+        CASE WHEN x.status='picked_up' THEN ca.longitude ELSE rl.longitude END AS targetLongitude
       FROM delivery_profiles d
+      LEFT JOIN order_assignments x ON x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up')
+      LEFT JOIN orders o ON o.id=x.order_id
+      LEFT JOIN customer_addresses ca ON ca.id=o.delivery_address_id
+      LEFT JOIN restaurant_locations rl ON rl.restaurant_id=o.restaurant_id AND rl.is_active=1
       WHERE d.status='approved' AND d.is_online=1
         AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL
         AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
-        AND NOT EXISTS (SELECT 1 FROM order_assignments x
-          WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))`).all<any>(),
+      ORDER BY x.assigned_at ASC`).all<any>(),
   ]);
-  const available = (partners.results || []).map((p: any) => ({
-    userId: String(p.userId), latitude: Number(p.latitude), longitude: Number(p.longitude),
-  }));
-  let assignedCount = 0;
-  for (const order of orders.results || []) {
-    const pickupLatitude = Number(order.pickupLatitude);
-    const pickupLongitude = Number(order.pickupLongitude);
-    if (!Number.isFinite(pickupLatitude) || !Number.isFinite(pickupLongitude) || !available.length) continue;
-    const ranked = [...available].sort((a, b) =>
-      distanceKm(a.latitude, a.longitude, pickupLatitude, pickupLongitude) -
-      distanceKm(b.latitude, b.longitude, pickupLatitude, pickupLongitude));
-    for (const partner of ranked) {
-      try {
-        const inserted = await db.prepare(`INSERT INTO order_assignments
+  const partners = new Map<string, any>();
+  for (const row of partnerRows.results || []) {
+    const id=String(row.userId);
+    if(!partners.has(id))partners.set(id,{userId:id,latitude:Number(row.latitude),longitude:Number(row.longitude),active:[]});
+    if(row.activeStatus)partners.get(id).active.push({
+      restaurantId:String(row.activeRestaurantId),
+      status:String(row.activeStatus),
+      targetLatitude:Number(row.targetLatitude),targetLongitude:Number(row.targetLongitude),
+    });
+  }
+  const available=[...partners.values()];
+  let assignedCount=0;
+  for(const order of orders.results||[]){
+    const pLat=Number(order.pickupLatitude),pLon=Number(order.pickupLongitude);
+    const dLat=Number(order.dropLatitude),dLon=Number(order.dropLongitude);
+    if(![pLat,pLon,dLat,dLon].every(Number.isFinite))continue;
+    const ranked=available.map(partner=>{
+      if(partner.active.length>=3)return null;
+      const pickupDistance=distanceKm(partner.latitude,partner.longitude,pLat,pLon);
+      const samePickup=partner.active.some((job:any)=>job.restaurantId===String(order.restaurantId));
+      let routeDetour=Number.POSITIVE_INFINITY;
+      let onRoute=false;
+      if(partner.active.length){
+        for(const job of partner.active){
+          if(!Number.isFinite(job.targetLatitude)||!Number.isFinite(job.targetLongitude))continue;
+          const direct=distanceKm(partner.latitude,partner.longitude,job.targetLatitude,job.targetLongitude);
+          const via=pickupDistance+distanceKm(pLat,pLon,dLat,dLon)+distanceKm(dLat,dLon,job.targetLatitude,job.targetLongitude);
+          const detour=via-direct;
+          if(detour<routeDetour)routeDetour=detour;
+          // New pickup must be close to the current rider-to-next-stop corridor.
+          const toTarget=distanceKm(pLat,pLon,job.targetLatitude,job.targetLongitude);
+          if(pickupDistance<=5 && toTarget<=5 && detour<=Math.max(3.5,direct*0.65+1.5))onRoute=true;
+        }
+      }
+      const compatible=partner.active.length===0 || samePickup || onRoute;
+      if(!compatible)return null;
+      const score=partner.active.length===0?pickupDistance:(samePickup?pickupDistance*0.25:routeDetour+pickupDistance*0.15);
+      return {partner,score};
+    }).filter(Boolean).sort((a:any,b:any)=>a.score-b.score);
+    for(const candidate of ranked){
+      const partner=candidate.partner;
+      try{
+        const inserted=await db.prepare(`INSERT INTO order_assignments
           (id,order_id,delivery_partner_id,assigned_by,status)
           SELECT ?,o.id,d.user_id,?,'assigned'
           FROM orders o JOIN delivery_profiles d ON d.user_id=?
           WHERE o.id=? AND o.status='ready_for_pickup'
             AND d.status='approved' AND d.is_online=1
             AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
-            AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.order_id=o.id)
+            AND (SELECT COUNT(*) FROM order_assignments x
+              WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))<3
             AND NOT EXISTS (SELECT 1 FROM order_assignments x
-              WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))`)
-          .bind(crypto.randomUUID(), assignedBy, partner.userId, order.id).run();
-        if (inserted.meta.changes) {
-          await event(db, String(order.id), assignedBy, 'delivery_auto_assigned', 'Nearest available online delivery partner assigned.');
-          available.splice(available.findIndex((p) => p.userId === partner.userId), 1);
+              WHERE x.order_id=o.id AND x.status IN ('assigned','accepted','picked_up'))
+            AND NOT EXISTS (SELECT 1 FROM order_assignments x
+              WHERE x.order_id=o.id AND x.delivery_partner_id=d.user_id AND x.status='rejected')`)
+          .bind(crypto.randomUUID(),assignedBy,partner.userId,order.id).run();
+        if(inserted.meta.changes){
+          await event(db,String(order.id),assignedBy,'delivery_auto_assigned',
+            partner.active.length?'Compatible multi-order route offer sent to an online rider.':'Nearest available online delivery partner assigned.');
+          partner.active.push({restaurantId:String(order.restaurantId),status:'assigned',targetLatitude:pLat,targetLongitude:pLon});
           assignedCount++;
           break;
         }
-      } catch {
-        // A concurrent assignment may win the unique order constraint; continue safely.
+      }catch{
+        // Another concurrent request may have assigned this order first.
       }
     }
   }
@@ -274,7 +313,7 @@ ops.post('/delivery/location', async (c) => {
 });
 ops.get('/delivery/jobs', async (c) => {
   const a=c.get('actor');
-  const r=await c.env.BITEWAY_DB.prepare(`SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,rl.address_line AS pickupAddress,rl.city AS pickupCity,rl.latitude AS pickupLatitude,rl.longitude AS pickupLongitude,ca.address_line AS dropAddress,ca.city AS dropCity,ca.latitude AS dropLatitude,ca.longitude AS dropLongitude,CASE WHEN dp.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes') THEN dp.latitude ELSE NULL END AS deliveryLatitude,CASE WHEN dp.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes') THEN dp.longitude ELSE NULL END AS deliveryLongitude FROM order_assignments x JOIN orders o ON o.id=x.order_id JOIN restaurants r ON r.id=o.restaurant_id JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 JOIN customer_addresses ca ON ca.id=o.delivery_address_id LEFT JOIN delivery_profiles dp ON dp.user_id=x.delivery_partner_id WHERE x.delivery_partner_id=? AND x.status NOT IN ('delivered','cancelled') ORDER BY x.assigned_at DESC`).bind(a.id).all();
+  const r=await c.env.BITEWAY_DB.prepare(`SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,rl.address_line AS pickupAddress,rl.city AS pickupCity,rl.latitude AS pickupLatitude,rl.longitude AS pickupLongitude,ca.address_line AS dropAddress,ca.city AS dropCity,ca.latitude AS dropLatitude,ca.longitude AS dropLongitude,CASE WHEN dp.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes') THEN dp.latitude ELSE NULL END AS deliveryLatitude,CASE WHEN dp.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes') THEN dp.longitude ELSE NULL END AS deliveryLongitude FROM order_assignments x JOIN orders o ON o.id=x.order_id JOIN restaurants r ON r.id=o.restaurant_id JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 JOIN customer_addresses ca ON ca.id=o.delivery_address_id LEFT JOIN delivery_profiles dp ON dp.user_id=x.delivery_partner_id WHERE x.delivery_partner_id=? AND x.status NOT IN ('delivered','cancelled','rejected') ORDER BY x.assigned_at DESC`).bind(a.id).all();
   return c.json({items:r.results||[]});
 });
 ops.post('/delivery/jobs/:orderId/status', async (c) => {
@@ -283,9 +322,16 @@ ops.post('/delivery/jobs/:orderId/status', async (c) => {
   const next=str(b.status,24);
   const x=await c.env.BITEWAY_DB.prepare('SELECT x.status AS assignmentStatus,o.status AS orderStatus FROM order_assignments x JOIN orders o ON o.id=x.order_id WHERE x.order_id=? AND x.delivery_partner_id=?').bind(orderId,a.id).first<any>();
   if(!x) return fail(c,404,'Assigned delivery not found.');
-  const map:Record<string,{from:string,to:string}>={accepted:{from:'assigned',to:'accepted'},picked_up:{from:'accepted',to:'picked_up'},delivered:{from:'picked_up',to:'delivered'}};
+  const map:Record<string,{from:string,to:string}>={accepted:{from:'assigned',to:'accepted'},rejected:{from:'assigned',to:'rejected'},picked_up:{from:'accepted',to:'picked_up'},delivered:{from:'picked_up',to:'delivered'}};
   const transition=map[next];
   if(!transition || x.assignmentStatus!==transition.from) return fail(c,409,'Delivery status transition is not allowed.');
+  if(next==='rejected'){
+    const changed=await c.env.BITEWAY_DB.prepare("UPDATE order_assignments SET status='rejected',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id=? AND delivery_partner_id=? AND status='assigned'").bind(orderId,a.id).run();
+    if(!changed.meta.changes)return fail(c,409,'This offer is no longer available.');
+    await event(c.env.BITEWAY_DB,orderId,a.id,'delivery_rejected','Delivery partner rejected this offer.');
+    const autoAssigned=await autoAssignReadyOrders(c.env.BITEWAY_DB,a.id);
+    return c.json({updated:true,status:'rejected',autoAssigned});
+  }
   if(next==='picked_up' && x.orderStatus!=='ready_for_pickup') return fail(c,409,'The restaurant must mark this order ready before pickup.');
   if(next==='delivered' && x.orderStatus!=='picked_up') return fail(c,409,'Mark the order as picked up before completing delivery.');
   const expectedOrderStatus=next==='picked_up'?'ready_for_pickup':next==='delivered'?'picked_up':null;
