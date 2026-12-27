@@ -72,7 +72,7 @@ ops.post('/restaurants/apply', async (c) => {
   const latitude = b.latitude == null ? null : Number(b.latitude), longitude = b.longitude == null ? null : Number(b.longitude);
   if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return fail(c,400,'Restaurant map coordinates are invalid.');
   const cuisines = Array.isArray(b.cuisineTypes) ? b.cuisineTypes.slice(0,10).map((x:unknown)=>str(x,40)).filter(Boolean) : [];
-  if (!name || !phone || !address || !city || !state || !/^\d{6}$/.test(pin)) return fail(c,400,'Name, phone, address, city, state and valid 6-digit PIN are required.');
+  if (!name || !phone || !address || !city || !state || !/^\d{6}$/.test(pin) || latitude === null || longitude === null) return fail(c,400,'Name, phone, address, city, state, valid 6-digit PIN and confirmed map location are required.');
   const existing = await c.env.BITEWAY_DB.prepare("SELECT id FROM restaurants WHERE owner_user_id = ? AND status IN ('pending','approved')").bind(a.id).first();
   if (existing) return fail(c,409,'You already have a restaurant application or approved restaurant.');
   const id=crypto.randomUUID(), slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+id.slice(0,6);
