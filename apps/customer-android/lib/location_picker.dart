@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:biteway_shared_models/biteway_shared_models.dart';
+import 'package:biteway_shared_services/biteway_shared_services.dart';
 
 class BitewayLocation {
   final double latitude;
@@ -62,7 +64,8 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
   final _state = TextEditingController(text: 'Andhra Pradesh');
   final _postal = TextEditingController();
   final _search = TextEditingController();
-  final List<Map<String, dynamic>> _suggestions = [];
+  final List<BitewayAddressSuggestion> _suggestions = [];
+  final _photonSearch = PhotonAddressSearch();
   Timer? _searchDebounce;
   bool _searching = false;
   bool _locating = true;
@@ -84,6 +87,7 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
     _postal.dispose();
     _search.dispose();
     _searchDebounce?.cancel();
+    _photonSearch.close();
     super.dispose();
   }
 
@@ -174,25 +178,16 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
     if (!mounted) return;
     setState(() => _searching = true);
     try {
-      final uri = Uri.https('photon.komoot.io', '/api/', {
-        'q': query,
-        'limit': '6',
-        'lat': _point.latitude.toString(),
-        'lon': _point.longitude.toString(),
-        'lang': 'en',
-      });
-      final response = await http.get(uri, headers: {'User-Agent': 'BitewayAndroid/1.0'})
-          .timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) throw Exception('Address search unavailable');
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final features = (data['features'] as List? ?? [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
+      final results = await _photonSearch.search(
+        query,
+        aroundLatitude: _point.latitude,
+        aroundLongitude: _point.longitude,
+        limit: 6,
+      );
       if (mounted) setState(() {
         _suggestions
           ..clear()
-          ..addAll(features);
+          ..addAll(results);
       });
     } catch (_) {
       if (mounted) setState(() => _suggestions.clear());
@@ -201,18 +196,11 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
     }
   }
 
-  Future<void> _chooseSuggestion(Map<String, dynamic> feature) async {
-    final geometry = feature['geometry'] as Map?;
-    final coordinates = geometry?['coordinates'] as List?;
-    if (coordinates == null || coordinates.length < 2) return;
-    final longitude = double.tryParse('${coordinates[0]}');
-    final latitude = double.tryParse('${coordinates[1]}');
-    if (latitude == null || longitude == null) return;
+  Future<void> _chooseSuggestion(BitewayAddressSuggestion suggestion) async {
     setState(() {
-      _point = LatLng(latitude, longitude);
+      _point = LatLng(suggestion.latitude, suggestion.longitude);
       _suggestions.clear();
-      final properties = (feature['properties'] as Map?)?.cast<String, dynamic>() ?? {};
-      _search.text = (properties['name'] ?? properties['street'] ?? properties['city'] ?? '').toString();
+      _search.text = suggestion.title;
     });
     await _map?.animateCamera(CameraUpdate.newLatLngZoom(_point, 17));
     await _reverseGeocode();
@@ -260,20 +248,15 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
                 child: Column(
                   children: [
                     for (final item in _suggestions)
-                      Builder(builder: (context) {
-                        final p = (item['properties'] as Map?)?.cast<String, dynamic>() ?? {};
-                        final title = (p['name'] ?? p['street'] ?? p['district'] ?? 'Place').toString();
-                        final subtitle = [p['district'], p['city'], p['state'], p['postcode']]
-                            .where((v) => v != null && v.toString().isNotEmpty)
-                            .join(', ');
-                        return ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.location_on_outlined),
-                          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: subtitle.isEmpty ? null : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          onTap: () => _chooseSuggestion(item),
-                        );
-                      }),
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.location_on_outlined),
+                        title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: item.subtitle.isEmpty
+                            ? null
+                            : Text(item.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onTap: () => _chooseSuggestion(item),
+                      ),
                   ],
                 ),
               ),
