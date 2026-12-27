@@ -348,6 +348,70 @@ app.delete('/api/v1/addresses/:id', async (c) => {
   return c.json({ deleted: true });
 });
 
+async function findEligibleOffer(db: D1Database, code: string, customerId: string, restaurantId: string, subtotalPaise: number) {
+  const offer = await db.prepare(
+    `SELECT o.*,
+      (SELECT COUNT(*) FROM offer_redemptions r WHERE r.offer_id=o.id) AS usedCount,
+      (SELECT COUNT(*) FROM offer_redemptions r WHERE r.offer_id=o.id AND r.customer_id=?) AS userUsedCount
+     FROM offers o
+     WHERE o.code=? COLLATE NOCASE AND o.is_active=1
+       AND (o.restaurant_id IS NULL OR o.restaurant_id=?)
+       AND (o.starts_at IS NULL OR o.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       AND (o.ends_at IS NULL OR o.ends_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+     LIMIT 1`,
+  ).bind(customerId, code, restaurantId).first<any>();
+  if (!offer) return { error: 'This offer code is invalid, expired or not available for this restaurant.' } as const;
+  if (subtotalPaise < Number(offer.min_subtotal_paise)) return { error: `Add items worth ₹${(Number(offer.min_subtotal_paise)/100).toFixed(2)} to use this offer.` } as const;
+  if (offer.max_uses != null && Number(offer.usedCount) >= Number(offer.max_uses)) return { error: 'This offer has reached its usage limit.' } as const;
+  if (Number(offer.userUsedCount) >= Number(offer.per_user_limit)) return { error: 'You have already used this offer the maximum number of times.' } as const;
+  let discount = offer.discount_type === 'percent'
+    ? Math.floor(subtotalPaise * Number(offer.discount_value) / 100)
+    : Number(offer.discount_value);
+  if (offer.max_discount_paise != null) discount = Math.min(discount, Number(offer.max_discount_paise));
+  discount = Math.max(0, Math.min(subtotalPaise, discount));
+  if (!Number.isSafeInteger(discount) || discount <= 0) return { error: 'This offer does not apply to this order.' } as const;
+  return { offer, discountPaise: discount } as const;
+}
+
+app.get('/api/v1/offers', async (c) => {
+  const restaurantId = cleanText(c.req.query('restaurantId'), 128);
+  const result = await c.env.BITEWAY_DB.prepare(
+    `SELECT o.id,o.code,o.title,o.description,o.discount_type AS discountType,
+      o.discount_value AS discountValue,o.min_subtotal_paise AS minSubtotalPaise,
+      o.max_discount_paise AS maxDiscountPaise,o.restaurant_id AS restaurantId,
+      o.ends_at AS endsAt
+     FROM offers o
+     WHERE o.is_active=1 AND (o.restaurant_id IS NULL OR o.restaurant_id=?)
+       AND (o.starts_at IS NULL OR o.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       AND (o.ends_at IS NULL OR o.ends_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       AND (o.max_uses IS NULL OR (SELECT COUNT(*) FROM offer_redemptions r WHERE r.offer_id=o.id)<o.max_uses)
+     ORDER BY o.created_at DESC LIMIT 50`,
+  ).bind(restaurantId || '__global__').all<any>();
+  return c.json({ items: result.results || [] });
+});
+
+app.post('/api/v1/offers/validate', async (c) => {
+  const auth = await getAppUser(c);
+  if ('error' in auth) return auth.error;
+  let body: any; try { body = await c.req.json(); } catch { return jsonError(c,400,'Invalid JSON.'); }
+  const code = cleanText(body.code,32).toUpperCase();
+  const restaurantId = cleanText(body.restaurantId,128);
+  if (!code || !restaurantId || !Array.isArray(body.items) || body.items.length<1 || body.items.length>30) return jsonError(c,400,'Offer code, restaurant and cart items are required.');
+  const ids:string[]=[]; const quantities=new Map<string,number>();
+  for (const row of body.items) {
+    const id=cleanText(row?.menuItemId,128), quantity=Number(row?.quantity);
+    if(!id||!Number.isInteger(quantity)||quantity<1||quantity>20||quantities.has(id)) return jsonError(c,400,'Invalid cart items.');
+    ids.push(id); quantities.set(id,quantity);
+  }
+  const placeholders=ids.map(()=>'?').join(',');
+  const rows=await c.env.BITEWAY_DB.prepare('SELECT id,restaurant_id,price_paise,is_available FROM menu_items WHERE id IN ('+placeholders+')').bind(...ids).all<any>();
+  if((rows.results||[]).length!==ids.length||(rows.results||[]).some((x:any)=>x.restaurant_id!==restaurantId||!x.is_available)) return jsonError(c,409,'Cart items changed or are unavailable.');
+  const subtotal=(rows.results||[]).reduce((sum:number,x:any)=>sum+Number(x.price_paise)*Number(quantities.get(String(x.id))),0);
+  const checked=await findEligibleOffer(c.env.BITEWAY_DB,code,auth.user.id,restaurantId,subtotal);
+  if('error' in checked) return jsonError(c,409,checked.error);
+  return c.json({valid:true,code:checked.offer.code,title:checked.offer.title,subtotalPaise:subtotal,discountPaise:checked.discountPaise,totalPaise:subtotal-checked.discountPaise});
+});
+
 app.post('/api/v1/orders', async (c) => {
   const auth = await getAppUser(c);
   if ('error' in auth) return auth.error;
@@ -357,7 +421,7 @@ app.post('/api/v1/orders', async (c) => {
 
   const addressId = cleanText(body.addressId, 128);
   const paymentMethod = cleanText(body.paymentMethod, 32).toLowerCase() || 'cash_on_delivery';
-  const customerNote = cleanText(body.customerNote, 500);
+  const customerNote = cleanText(body.customerNote, 500);\n  const offerCode = cleanText(body.offerCode, 32).toUpperCase();
   if (!addressId) return jsonError(c, 400, 'Choose a delivery address.');
   if (paymentMethod !== 'cash_on_delivery') return jsonError(c, 400, 'Only cash on delivery is available at this stage.');
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) {
@@ -414,13 +478,23 @@ app.post('/api/v1/orders', async (c) => {
   });
   if (!Number.isSafeInteger(subtotal) || subtotal <= 0) return jsonError(c, 400, 'Order total is invalid.');
 
+  const db = c.env.BITEWAY_DB;
+  let discountPaise = 0;
+  let appliedOffer: any = null;
+  if (offerCode) {
+    const checked = await findEligibleOffer(db, offerCode, auth.user.id, restaurantId, subtotal);
+    if ('error' in checked) return jsonError(c, 409, checked.error);
+    discountPaise = checked.discountPaise;
+    appliedOffer = checked.offer;
+  }
+  const totalPaise = subtotal - discountPaise;
   const orderId = crypto.randomUUID();
   const orderNumber = 100000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000000);
-  const db = c.env.BITEWAY_DB;
   const statements = [
     db.prepare(
-      "INSERT INTO orders (id, order_number, customer_id, restaurant_id, delivery_address_id, status, currency, subtotal_paise, delivery_fee_paise, tax_paise, discount_paise, total_paise, payment_status, customer_note) VALUES (?, ?, ?, ?, ?, 'placed', 'INR', ?, 0, 0, 0, ?, 'pending', ?)",
-    ).bind(orderId, orderNumber, auth.user.id, restaurantId, addressId, subtotal, subtotal, customerNote || null),
+      "INSERT INTO orders (id, order_number, customer_id, restaurant_id, delivery_address_id, status, currency, subtotal_paise, delivery_fee_paise, tax_paise, discount_paise, total_paise, payment_status, customer_note) VALUES (?, ?, ?, ?, ?, 'placed', 'INR', ?, 0, 0, ?, ?, 'pending', ?)",
+    ).bind(orderId, orderNumber, auth.user.id, restaurantId, addressId, subtotal, discountPaise, totalPaise, customerNote || null),
+    ...(appliedOffer ? [db.prepare('INSERT INTO offer_redemptions (id,offer_id,order_id,customer_id,discount_paise) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(), appliedOffer.id, orderId, auth.user.id, discountPaise)] : []),
     ...lines.map((line) => db.prepare(
       'INSERT INTO order_items (id, order_id, menu_item_id, item_name_snapshot, unit_price_paise, quantity, line_total_paise) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).bind(line.id, orderId, line.menuItemId, line.name, line.unitPrice, line.quantity, line.lineTotal)),
@@ -437,7 +511,7 @@ app.post('/api/v1/orders', async (c) => {
     order: {
       id: orderId, orderNumber, restaurantId, status: 'placed',
       paymentMethod: 'cash_on_delivery', paymentStatus: 'pending', currency: 'INR',
-      subtotalPaise: subtotal, deliveryFeePaise: 0, taxPaise: 0, totalPaise: subtotal,
+      subtotalPaise: subtotal, deliveryFeePaise: 0, taxPaise: 0, discountPaise, totalPaise, offerCode: appliedOffer?.code || null,
       items: lines.map((line) => ({
         id: line.id, menuItemId: line.menuItemId, name: line.name,
         unitPricePaise: line.unitPrice, quantity: line.quantity, lineTotalPaise: line.lineTotal,
