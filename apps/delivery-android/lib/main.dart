@@ -67,7 +67,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;
  }
  @override void initState(){super.initState();restore();}
- Future<void> restore()async{token=await storage.read(key:'biteway_delivery_token');if(token!=null){try{await refresh();}catch(_){token=null;await storage.delete(key:'biteway_delivery_token');}}if(mounted)setState((){});}
+ Future<void> restore() async { try { token=await storage.read(key:'biteway_delivery_token'); if(token!=null){ try { await refresh(); } catch (_) { token=null; await storage.delete(key:'biteway_delivery_token'); } } } catch(error) { if(mounted) notice='Startup recovery: $error'; } if(mounted)setState((){}); }
  Future<void> authenticate(bool register)async{
   final endpoint=register?'accounts:signUp':'accounts:signInWithPassword';
   final r=await http.post(Uri.https('identitytoolkit.googleapis.com','/v1/$endpoint',{'key':key.trim()}),headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailC.text.trim(),'password':passwordC.text,'returnSecureToken':true})).timeout(const Duration(seconds:25));
