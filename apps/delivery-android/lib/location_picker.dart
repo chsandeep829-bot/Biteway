@@ -262,9 +262,27 @@ class _BitewayTrackingMapState extends State<BitewayTrackingMap> {
   MapLibreMapController? _controller;
   static const _fallback = LatLng(16.5062, 80.6480);
 
-  LatLng get _center => widget.points.isEmpty
-      ? _fallback
-      : LatLng(widget.points.first.latitude, widget.points.first.longitude);
+  LatLng get _center {
+    if (widget.points.isEmpty) return _fallback;
+    final lat = widget.points.fold<double>(0, (sum, p) => sum + p.latitude) / widget.points.length;
+    final lon = widget.points.fold<double>(0, (sum, p) => sum + p.longitude) / widget.points.length;
+    return LatLng(lat, lon);
+  }
+
+  double get _zoom {
+    if (widget.points.length < 2) return 15;
+    final latitudes = widget.points.map((p) => p.latitude);
+    final longitudes = widget.points.map((p) => p.longitude);
+    final spread = [
+      latitudes.reduce((a, b) => a > b ? a : b) - latitudes.reduce((a, b) => a < b ? a : b),
+      longitudes.reduce((a, b) => a > b ? a : b) - longitudes.reduce((a, b) => a < b ? a : b),
+    ].reduce((a, b) => a > b ? a : b);
+    if (spread > 5) return 5;
+    if (spread > 2) return 7;
+    if (spread > 0.5) return 9;
+    if (spread > 0.1) return 11;
+    return 13;
+  }
 
   Future<void> _drawPoints() async {
     final controller = _controller;
@@ -285,7 +303,7 @@ class _BitewayTrackingMapState extends State<BitewayTrackingMap> {
     child: ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: MapLibreMap(
-        initialCameraPosition: CameraPosition(target: _center, zoom: widget.points.length > 1 ? 11 : 15),
+        initialCameraPosition: CameraPosition(target: _center, zoom: _zoom),
         styleString: 'https://tiles.openfreemap.org/styles/liberty',
         onMapCreated: (controller) => _controller = controller,
         onStyleLoadedCallback: _drawPoints,
