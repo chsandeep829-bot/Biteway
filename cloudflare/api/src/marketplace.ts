@@ -69,6 +69,8 @@ ops.post('/restaurants/apply', async (c) => {
   const name = str(b.name,120), phone = str(b.phone,24), email = str(b.email,160).toLowerCase();
   const description = str(b.description,1000), fssai = str(b.fssaiNumber,40);
   const address = str(b.addressLine,300), city = str(b.city,100), state = str(b.state,100), pin = str(b.postalCode,6);
+  const latitude = b.latitude == null ? null : Number(b.latitude), longitude = b.longitude == null ? null : Number(b.longitude);
+  if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return fail(c,400,'Restaurant map coordinates are invalid.');
   const cuisines = Array.isArray(b.cuisineTypes) ? b.cuisineTypes.slice(0,10).map((x:unknown)=>str(x,40)).filter(Boolean) : [];
   if (!name || !phone || !address || !city || !state || !/^\d{6}$/.test(pin)) return fail(c,400,'Name, phone, address, city, state and valid 6-digit PIN are required.');
   const existing = await c.env.BITEWAY_DB.prepare("SELECT id FROM restaurants WHERE owner_user_id = ? AND status IN ('pending','approved')").bind(a.id).first();
@@ -77,15 +79,15 @@ ops.post('/restaurants/apply', async (c) => {
   await c.env.BITEWAY_DB.batch([
     c.env.BITEWAY_DB.prepare("INSERT INTO restaurants (id,owner_user_id,name,slug,description,phone_e164,email,fssai_number,status,cuisine_types) VALUES (?,?,?,?,?,?,?,?,'pending',?)")
       .bind(id,a.id,name,slug,description,phone,email || a.email,fssai || null,JSON.stringify(cuisines)),
-    c.env.BITEWAY_DB.prepare('INSERT INTO restaurant_locations (id,restaurant_id,address_line,city,state,postal_code) VALUES (?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(),id,address,city,state,pin),
+    c.env.BITEWAY_DB.prepare('INSERT INTO restaurant_locations (id,restaurant_id,address_line,city,state,postal_code,latitude,longitude) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),id,address,city,state,pin,latitude,longitude),
     c.env.BITEWAY_DB.prepare("UPDATE users SET role='restaurant_owner' WHERE id=? AND role='customer'").bind(a.id),
   ]);
   return c.json({ submitted:true, restaurantId:id, status:'pending' },201);
 });
 ops.get('/restaurants/mine', async (c) => {
   const a=c.get('actor');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT id,name,description,status,cuisine_types AS cuisineTypes,created_at AS createdAt FROM restaurants WHERE owner_user_id=? ORDER BY created_at DESC')
+  const r=await c.env.BITEWAY_DB.prepare('SELECT r.id,r.name,r.description,r.status,r.cuisine_types AS cuisineTypes,r.created_at AS createdAt,rl.address_line AS addressLine,rl.locality,rl.city,rl.state,rl.postal_code AS postalCode,rl.latitude,rl.longitude FROM restaurants r LEFT JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 WHERE r.owner_user_id=? ORDER BY r.created_at DESC')
     .bind(a.id).all();
   return c.json({items:r.results||[]});
 });
@@ -158,18 +160,26 @@ ops.post('/delivery/apply', async (c) => {
 });
 ops.get('/delivery/me', async (c) => {
   const a=c.get('actor');
-  const profile=await c.env.BITEWAY_DB.prepare('SELECT full_name AS fullName,phone_e164 AS phone,vehicle_type AS vehicleType,vehicle_number AS vehicleNumber,status,is_online AS isOnline FROM delivery_profiles WHERE user_id=?').bind(a.id).first();
+  const profile=await c.env.BITEWAY_DB.prepare('SELECT full_name AS fullName,phone_e164 AS phone,vehicle_type AS vehicleType,vehicle_number AS vehicleNumber,status,is_online AS isOnline,latitude,longitude,location_updated_at AS locationUpdatedAt FROM delivery_profiles WHERE user_id=?').bind(a.id).first();
   return c.json({profile:profile?{...profile,isOnline:Boolean(profile.isOnline)}:null});
 });
 ops.post('/delivery/online', async (c) => {
   const a=c.get('actor');let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
-  const r=await c.env.BITEWAY_DB.prepare("UPDATE delivery_profiles SET is_online=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND status='approved'").bind(b.online?1:0,a.id).run();
+  const r=await c.env.BITEWAY_DB.prepare("UPDATE delivery_profiles SET is_online=?,latitude=CASE WHEN ?=1 THEN latitude ELSE NULL END,longitude=CASE WHEN ?=1 THEN longitude ELSE NULL END,location_updated_at=CASE WHEN ?=1 THEN location_updated_at ELSE NULL END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND status='approved'").bind(b.online?1:0,b.online?1:0,b.online?1:0,b.online?1:0,a.id).run();
   if(!r.meta.changes) return fail(c,403,'Only approved delivery partners can go online.');
   return c.json({online:Boolean(b.online)});
 });
+ops.post('/delivery/location', async (c) => {
+  const a=c.get('actor');let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
+  const latitude=Number(b.latitude),longitude=Number(b.longitude);
+  if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180) return fail(c,400,'Valid GPS coordinates are required.');
+  const result=await c.env.BITEWAY_DB.prepare("UPDATE delivery_profiles SET latitude=?,longitude=?,location_updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND status='approved' AND is_online=1").bind(latitude,longitude,a.id).run();
+  if(!result.meta.changes) return fail(c,403,'Only approved online delivery partners can share live location.');
+  return c.json({updated:true,latitude,longitude});
+});
 ops.get('/delivery/jobs', async (c) => {
   const a=c.get('actor');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,rl.address_line AS pickupAddress,rl.city AS pickupCity,ca.address_line AS dropAddress,ca.city AS dropCity FROM order_assignments x JOIN orders o ON o.id=x.order_id JOIN restaurants r ON r.id=o.restaurant_id JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 JOIN customer_addresses ca ON ca.id=o.delivery_address_id WHERE x.delivery_partner_id=? AND x.status NOT IN (\'delivered\',\'cancelled\') ORDER BY x.assigned_at DESC').bind(a.id).all();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,rl.address_line AS pickupAddress,rl.city AS pickupCity,rl.latitude AS pickupLatitude,rl.longitude AS pickupLongitude,ca.address_line AS dropAddress,ca.city AS dropCity,ca.latitude AS dropLatitude,ca.longitude AS dropLongitude FROM order_assignments x JOIN orders o ON o.id=x.order_id JOIN restaurants r ON r.id=o.restaurant_id JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 JOIN customer_addresses ca ON ca.id=o.delivery_address_id WHERE x.delivery_partner_id=? AND x.status NOT IN (\'delivered\',\'cancelled\') ORDER BY x.assigned_at DESC').bind(a.id).all();
   return c.json({items:r.results||[]});
 });
 ops.post('/delivery/jobs/:orderId/status', async (c) => {
@@ -204,7 +214,7 @@ ops.get('/admin/overview', async (c) => {
 });
 ops.get('/admin/restaurants', async (c) => {
   if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT r.id,r.name,r.status,r.phone_e164 AS phone,r.fssai_number AS fssaiNumber,u.email,rl.city,rl.postal_code AS postalCode FROM restaurants r JOIN users u ON u.id=r.owner_user_id LEFT JOIN restaurant_locations rl ON rl.restaurant_id=r.id ORDER BY r.created_at DESC LIMIT 200').all();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT r.id,r.name,r.status,r.phone_e164 AS phone,r.fssai_number AS fssaiNumber,u.email,rl.city,rl.postal_code AS postalCode,rl.latitude,rl.longitude FROM restaurants r JOIN users u ON u.id=r.owner_user_id LEFT JOIN restaurant_locations rl ON rl.restaurant_id=r.id ORDER BY r.created_at DESC LIMIT 200').all();
   return c.json({items:r.results||[]});
 });
 ops.post('/admin/restaurants/:id/decision', async (c) => {
@@ -218,7 +228,7 @@ ops.post('/admin/restaurants/:id/decision', async (c) => {
 });
 ops.get('/admin/delivery', async (c) => {
   if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT d.user_id AS userId,d.full_name AS fullName,d.phone_e164 AS phone,d.vehicle_type AS vehicleType,d.vehicle_number AS vehicleNumber,d.status,d.is_online AS isOnline,u.email FROM delivery_profiles d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 200').all();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT d.user_id AS userId,d.full_name AS fullName,d.phone_e164 AS phone,d.vehicle_type AS vehicleType,d.vehicle_number AS vehicleNumber,d.status,d.is_online AS isOnline,d.latitude,d.longitude,d.location_updated_at AS locationUpdatedAt,u.email FROM delivery_profiles d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 200').all();
   return c.json({items:(r.results||[]).map((x:any)=>({...x,isOnline:Boolean(x.isOnline)}))});
 });
 ops.post('/admin/delivery/:userId/decision', async (c) => {
@@ -229,6 +239,16 @@ ops.post('/admin/delivery/:userId/decision', async (c) => {
   const r=await c.env.BITEWAY_DB.prepare('UPDATE delivery_profiles SET status=?,is_online=0,updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE user_id=? AND status=\'pending\'').bind(status,c.req.param('userId')).run();
   if(!r.meta.changes) return fail(c,404,'Pending delivery application not found.');
   return c.json({updated:true,status});
+});
+ops.get('/admin/map', async (c) => {
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
+  const db=c.env.BITEWAY_DB;
+  const [partners,restaurants,orders]=await Promise.all([
+    db.prepare("SELECT d.user_id AS userId,d.full_name AS fullName,d.latitude,d.longitude,d.location_updated_at AS locationUpdatedAt FROM delivery_profiles d WHERE d.status='approved' AND d.is_online=1 AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')").all(),
+    db.prepare("SELECT r.id,r.name,rl.latitude,rl.longitude,rl.city FROM restaurants r JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 WHERE r.status='approved' AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL").all(),
+    db.prepare("SELECT o.id,o.order_number AS orderNumber,o.status,ca.latitude AS dropLatitude,ca.longitude AS dropLongitude,rl.latitude AS pickupLatitude,rl.longitude AS pickupLongitude FROM orders o JOIN customer_addresses ca ON ca.id=o.delivery_address_id JOIN restaurant_locations rl ON rl.restaurant_id=o.restaurant_id AND rl.is_active=1 WHERE o.status IN ('placed','accepted','preparing','ready_for_pickup','picked_up')").all(),
+  ]);
+  return c.json({deliveryPartners:partners.results||[],restaurants:restaurants.results||[],activeOrders:orders.results||[]});
 });
 ops.get('/admin/orders', async (c) => {
   if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
