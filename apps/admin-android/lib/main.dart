@@ -7,6 +7,8 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'location_picker.dart';
+import 'package:biteway_shared_widgets/biteway_shared_widgets.dart';
+import 'package:biteway_shared_services/biteway_shared_services.dart';
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
 
@@ -63,14 +65,14 @@ class _HomeState extends State<Home>{
  final offerCode=TextEditingController(),offerTitle=TextEditingController(),offerDescription=TextEditingController(),offerValue=TextEditingController(text:'10'),offerMinimum=TextEditingController(text:'0'),offerCap=TextEditingController(),offerMaxUses=TextEditingController();
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
  Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):method=='PATCH'?http.patch(u,headers:h,body:jsonEncode(body??{})):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
- static const allowedAdminEmail='chsandeep829@gmail.com';
+ static const allowedAdminEmail=BitewayAdminAccess.allowedEmail;
  Future<void> login()async{
   if (!bitewayFirebaseReady) throw Exception('Firebase is still starting. Please try again in a moment.');
   final credential=await FirebaseAuth.instance.signInWithEmailAndPassword(email:email.text.trim(),password:password.text);
   final user=credential.user;
   if(user==null)throw Exception('Sign-in failed. Please try again.');
-  if(user.email?.trim().toLowerCase()!=allowedAdminEmail){await FirebaseAuth.instance.signOut();throw Exception('This account is not authorized to access the admin portal.');}
-  if(!user.emailVerified){await FirebaseAuth.instance.signOut();throw Exception('Please verify your email using the link sent to your inbox, then sign in again.');}
+  if(!BitewayAdminAccess.hasAllowedEmail(user)){await FirebaseAuth.instance.signOut();throw Exception('This account is not authorized to access the admin portal.');}
+  if(!BitewayAdminAccess.isAuthorized(user)){await FirebaseAuth.instance.signOut();throw Exception('Please verify your email using the link sent to your inbox, then sign in again.');}
   token=await user.getIdToken();
   if(token==null)throw Exception('Could not create a secure session. Please try again.');
   await store.write(key:'bw_admin_token',value:token);
@@ -90,12 +92,12 @@ class _HomeState extends State<Home>{
   final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
   final result = await FirebaseAuth.instance.signInWithCredential(credential);
   final userEmail = (result.user?.email ?? '').trim().toLowerCase();
-  if (userEmail != 'chsandeep829@gmail.com') {
+  if (!BitewayAdminAccess.hasAllowedEmail(result.user)) {
     await FirebaseAuth.instance.signOut();
     await GoogleSignIn().signOut();
     throw Exception('This account is not authorized to access the admin portal.');
   }
-  if (result.user?.emailVerified != true) {
+  if (!BitewayAdminAccess.isAuthorized(result.user)) {
     await FirebaseAuth.instance.signOut();
     await GoogleSignIn().signOut();
     throw Exception('Use a verified Google account to access the admin portal.');
@@ -177,5 +179,5 @@ Widget _buildTabPage(int index) {
  const Text('Approved online delivery partners'),for(final p in partners.where((x)=>x['status']=='approved'&&x['isOnline']==true&&partnerLocationFresh(x)))ListTile(title:Text(p['fullName']),subtitle:Text('User ID: ${p['userId']} · Online · GPS current'),trailing:TextButton(onPressed:()=>setState(()=>partnerId.text=p['userId']),child:const Text('Select'))),
  const Text('Orders'),field('Approved online partner user ID',partnerId),for(final o in orders)ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text(o['status']),trailing:o['status']=='ready_for_pickup'?IconButton(onPressed:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),icon:const Icon(Icons.local_shipping)):null)
  ]]),_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
- bottomNavigationBar:(token != null)?NavigationBar(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),destinations:[NavigationDestination(icon:Icon(Icons.dashboard),label:'Overview'),NavigationDestination(icon:Icon(Icons.store),label:'Restaurants'),NavigationDestination(icon:Icon(Icons.delivery_dining),label:'Delivery'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'Orders'),NavigationDestination(icon:Icon(Icons.local_offer),label:'Offers')]) : null);
+ bottomNavigationBar:(token != null)?BitewayBottomNavigation(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),items:const [BitewayNavigationItem(icon:Icons.dashboard,label:'Overview'),BitewayNavigationItem(icon:Icons.store,label:'Restaurants'),BitewayNavigationItem(icon:Icons.delivery_dining,label:'Delivery'),BitewayNavigationItem(icon:Icons.receipt_long,label:'Orders'),BitewayNavigationItem(icon:Icons.local_offer,label:'Offers')]) : null);
 }
