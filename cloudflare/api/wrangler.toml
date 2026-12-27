@@ -4,8 +4,8 @@ compatibility_date = "2026-12-26"
 
 [vars]
 FIREBASE_PROJECT_ID = "sandeep-auth-517912"
-FIREBASE_WEB_API_KEY = "AIzaSyCtkO64XulVwFHZpJvhFV2j3yI-mvufkU"
-CORS_ORIGINS = "*"
+FIREBASE_WEB_API_KEY = "AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg"
+CORS_ORIGINS = "https://customer.s-d.us.ci,https://restaurant.s-d.us.ci,https://delivery.s-d.us.ci,https://admin.s-d.us.ci"
 
 [[d1_databases]]
 binding = "BITEWAY_DB"
