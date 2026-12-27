@@ -123,13 +123,40 @@ jobs:
           print('Aligned MainActivity package with application ID: '+app_id)
           print('Configured Firebase plugin and package ID: '+app_id)
           PY
-      - name: Install Flutter dependencies and verify shared source
+      - name: Install Flutter dependencies and verify shared packages
         working-directory: apps/${{ matrix.app.name }}
         run: |
-          test -f ../../packages/shared_models/lib/shared_models.dart
-          test -f ../../packages/shared_services/lib/shared_services.dart
-          test -f ../../packages/shared_widgets/lib/shared_widgets.dart
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("pubspec.yaml")
+          source = path.read_text()
+          required = {
+              "biteway_shared_models": "../../packages/shared_models",
+              "biteway_shared_services": "../../packages/shared_services",
+              "biteway_shared_widgets": "../../packages/shared_widgets",
+          }
+          for name, local_path in required.items():
+              if f"  {name}:" not in source:
+                  source = source.replace(
+                      "dev_dependencies:",
+                      f"  {name}:\\n    path: {local_path}\\ndev_dependencies:",
+                      1,
+                  )
+          path.write_text(source)
+          PY
           flutter pub get
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path(".dart_tool/package_config.json").read_text())
+          required = {"biteway_shared_models", "biteway_shared_services", "biteway_shared_widgets"}
+          packages = {p["name"]: p for p in config["packages"]}
+          missing = sorted(required - packages.keys())
+          if missing:
+              raise SystemExit("Missing shared packages: " + ", ".join(missing))
+          for name in sorted(required):
+              print(name, packages[name].get("rootUri"), packages[name].get("packageUri"))
+          PY
       - name: Generate distinct Biteway launcher icon
         working-directory: apps/${{ matrix.app.name }}
         run: |
