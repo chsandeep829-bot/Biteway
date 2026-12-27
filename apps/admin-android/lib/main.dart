@@ -107,7 +107,7 @@ class _HomeState extends State<Home>{
    Positioned(right:4,top:46,child:_adminMiniCard(Icons.local_shipping,'Fleet status')),
    Positioned(left:14,bottom:12,child:_adminMiniCard(Icons.storefront,'Active restaurants')),
    Positioned(right:0,bottom:8,child:_adminMiniCard(Icons.bar_chart,'Revenue'))
- ]);
+ ]));
  Widget _adminMiniCard(IconData icon,String label)=>Container(width:132,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFF26364B),borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xFF40516B))),child:Row(children:[Icon(icon,color:const Color(0xFF9BAEFF),size:17),const SizedBox(width:7),Expanded(child:Text(label,style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w600)))]));
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:7),child:TextField(controller:c,keyboardType:secret?TextInputType.text:TextInputType.emailAddress,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.username],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.admin_panel_settings_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
  @override Widget build(BuildContext c)=>Scaffold(
