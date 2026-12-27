@@ -63,7 +63,7 @@ class CustomerHomePage extends StatefulWidget {
 
 class _CustomerHomePageState extends State<CustomerHomePage> {
   static const api = 'https://customer.s-d.us.ci/api/v1';
-  static const firebaseKey = 'AIzaSyCtkO64XulVwFHZpJvhFV2j3yl-mvufkU';
+  static const firebaseKey = 'AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg';
   static const storage = FlutterSecureStorage();
   String? token, email, selectedRestaurant;
   String notice = '';
