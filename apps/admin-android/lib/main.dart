@@ -130,21 +130,32 @@ class _HomeState extends State<Home>{
 Widget _buildTabPage(int index) {
  switch(index) {
  case 1: return ListView(padding:const EdgeInsets.all(16),children:[
-  const Text('Restaurant approvals',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
-  if(restaurants.where((x)=>x['status']=='pending').isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No pending restaurant applications.')),
+  const Text('Restaurant partners',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+  if(restaurants.where((x)=>x['status']=='pending').isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('No pending restaurant applications.')),
   for(final r in restaurants.where((x)=>x['status']=='pending')) Card(child:ListTile(title:Text(r['name']),subtitle:Text('${r['city']} · ${r['status']}'),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','rejected')),icon:const Icon(Icons.close))]))),
- ]);
- case 2: return ListView(padding:const EdgeInsets.all(16),children:[
-  const Text('Delivery partner approvals',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
-  if(partners.where((x)=>x['status']=='pending').isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No pending delivery applications.')),
+  const Divider(height:28),
+  const Text('Delivery partners',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+  if(partners.where((x)=>x['status']=='pending').isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('No pending delivery applications.')),
   for(final p in partners.where((x)=>x['status']=='pending')) Card(child:ListTile(title:Text(p['fullName']),subtitle:Text('${p['phone']} · ${p['userId']}'),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','rejected')),icon:const Icon(Icons.close))]))),
  ]);
- case 3: return ListView(padding:const EdgeInsets.all(16),children:[
+ case 2: return ListView(padding:const EdgeInsets.all(16),children:[
   const Text('All orders',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
   for(final o in orders) Card(child:ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text('${o['status']} · ₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}'))),
   field('Approved online partner user ID',partnerId),
   for(final o in orders.where((x)=>x['status']=='ready_for_pickup')) FilledButton(onPressed:busy?null:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),child:Text('Assign partner to #${o['orderNumber']}')),
  ]);
+ case 3: return ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('Live operations map',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+  if((mapData['deliveryPartners']??[]).isEmpty&&(mapData['restaurants']??[]).isEmpty&&(mapData['activeOrders']??[]).isEmpty)
+   const Padding(padding:EdgeInsets.all(18),child:Text('No live map locations available yet.')),
+  if((mapData['deliveryPartners']??[]).isNotEmpty||(mapData['restaurants']??[]).isNotEmpty||(mapData['activeOrders']??[]).isNotEmpty)
+   BitewayTrackingMap(height:440,points:[
+    for(final p in (mapData['deliveryPartners']??[]))if(p['latitude']!=null&&p['longitude']!=null)BitewayMapPoint(latitude:double.parse('${p['latitude']}'),longitude:double.parse('${p['longitude']}'),color:'#7185FF',label:'Delivery partner'),
+    for(final r in (mapData['restaurants']??[]))if(r['latitude']!=null&&r['longitude']!=null)BitewayMapPoint(latitude:double.parse('${r['latitude']}'),longitude:double.parse('${r['longitude']}'),color:'#11A6A0',label:'Restaurant'),
+    for(final o in (mapData['activeOrders']??[]))if(o['dropLatitude']!=null&&o['dropLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['dropLatitude']}'),longitude:double.parse('${o['dropLongitude']}'),color:'#FFB52E',label:'Customer delivery'),
+   ]),
+ ]);
+
  default: return ListView(padding:const EdgeInsets.all(16),children:[
   const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.local_offer_rounded,title:'Biteway Offers',subtitle:'Create secure coupons for customers.'),
   const Text('Create offer',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
@@ -179,5 +190,5 @@ Widget _buildTabPage(int index) {
  const Text('Approved online delivery partners'),for(final p in partners.where((x)=>x['status']=='approved'&&x['isOnline']==true&&partnerLocationFresh(x)))ListTile(title:Text(p['fullName']),subtitle:Text('User ID: ${p['userId']} · Online · GPS current'),trailing:TextButton(onPressed:()=>setState(()=>partnerId.text=p['userId']),child:const Text('Select'))),
  const Text('Orders'),field('Approved online partner user ID',partnerId),for(final o in orders)ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text(o['status']),trailing:o['status']=='ready_for_pickup'?IconButton(onPressed:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),icon:const Icon(Icons.local_shipping)):null)
  ]]),_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
- bottomNavigationBar:(token != null)?BitewayBottomNavigation(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),items:const [BitewayNavigationItem(icon:Icons.dashboard,label:'Overview'),BitewayNavigationItem(icon:Icons.store,label:'Restaurants'),BitewayNavigationItem(icon:Icons.delivery_dining,label:'Delivery'),BitewayNavigationItem(icon:Icons.receipt_long,label:'Orders'),BitewayNavigationItem(icon:Icons.local_offer,label:'Offers')]) : null);
+ bottomNavigationBar:(token != null)?BitewayBottomNavigation(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),items:const [BitewayNavigationItem(icon:Icons.dashboard,label:'Dashboard'),BitewayNavigationItem(icon:Icons.people_alt,label:'Partners'),BitewayNavigationItem(icon:Icons.map,label:'Map'),BitewayNavigationItem(icon:Icons.receipt_long,label:'Orders'),BitewayNavigationItem(icon:Icons.local_offer,label:'Offers')]) : null);
 }
