@@ -421,7 +421,8 @@ app.post('/api/v1/orders', async (c) => {
 
   const addressId = cleanText(body.addressId, 128);
   const paymentMethod = cleanText(body.paymentMethod, 32).toLowerCase() || 'cash_on_delivery';
-  const customerNote = cleanText(body.customerNote, 500);\n  const offerCode = cleanText(body.offerCode, 32).toUpperCase();
+  const customerNote = cleanText(body.customerNote, 500);
+  const offerCode = cleanText(body.offerCode, 32).toUpperCase();
   if (!addressId) return jsonError(c, 400, 'Choose a delivery address.');
   if (paymentMethod !== 'cash_on_delivery') return jsonError(c, 400, 'Only cash on delivery is available at this stage.');
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) {
