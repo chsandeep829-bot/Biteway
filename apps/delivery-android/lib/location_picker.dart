@@ -237,3 +237,58 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
     ],
   );
 }
+
+
+class BitewayMapPoint {
+  final double latitude;
+  final double longitude;
+  final String color;
+  final String label;
+  const BitewayMapPoint({required this.latitude, required this.longitude, this.color = '#FF5B45', this.label = ''});
+}
+
+/// Read-only operations map for restaurants, delivery partners and active orders.
+class BitewayTrackingMap extends StatefulWidget {
+  final List<BitewayMapPoint> points;
+  final double height;
+  const BitewayTrackingMap({super.key, required this.points, this.height = 280});
+
+  @override
+  State<BitewayTrackingMap> createState() => _BitewayTrackingMapState();
+}
+
+class _BitewayTrackingMapState extends State<BitewayTrackingMap> {
+  MapLibreMapController? _controller;
+  static const _fallback = LatLng(16.5062, 80.6480);
+
+  LatLng get _center => widget.points.isEmpty
+      ? _fallback
+      : LatLng(widget.points.first.latitude, widget.points.first.longitude);
+
+  Future<void> _drawPoints() async {
+    final controller = _controller;
+    if (controller == null || widget.points.isEmpty) return;
+    await controller.clearCircles();
+    await controller.addCircles(widget.points.map((p) => CircleOptions(
+      geometry: LatLng(p.latitude, p.longitude),
+      circleRadius: 9,
+      circleColor: p.color,
+      circleStrokeColor: '#FFFFFF',
+      circleStrokeWidth: 2,
+    )).toList());
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: widget.height,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: MapLibreMap(
+        initialCameraPosition: CameraPosition(target: _center, zoom: widget.points.length > 1 ? 11 : 15),
+        styleString: 'https://tiles.openfreemap.org/styles/liberty',
+        onMapCreated: (controller) => _controller = controller,
+        onStyleLoadedCallback: _drawPoints,
+      ),
+    ),
+  );
+}
