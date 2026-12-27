@@ -293,15 +293,14 @@ ops.post('/admin/orders/:orderId/assign', async (c) => {
   const a=c.get('actor');if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const partnerId=str(b.deliveryPartnerId,128);
-   const partner=await c.env.BITEWAY_DB.prepare("SELECT user_id FROM delivery_profiles WHERE user_id=? AND status='approved' AND is_online=1 AND latitude IS NOT NULL AND longitude IS NOT NULL AND location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')").bind(partnerId).first();
-  if(!partner) return fail(c,409,'Choose an approved online delivery partner.');
+   if(!partnerId) return fail(c,400,'Choose an approved online delivery partner.');
   const orderId=c.req.param('orderId');
-  const order=await c.env.BITEWAY_DB.prepare("SELECT id,status FROM orders WHERE id=? AND status='ready_for_pickup'").bind(orderId).first();
-  if(!order) return fail(c,409,'Only ready-for-pickup orders can be assigned.');
   try {
-    await c.env.BITEWAY_DB.prepare("INSERT INTO order_assignments (id,order_id,delivery_partner_id,assigned_by,status) VALUES (?,?,?,?,'assigned')")
-      .bind(crypto.randomUUID(),orderId,partnerId,a.id).run();
-  } catch { return fail(c,409,'Order already has a delivery assignment.'); }
+    const inserted=await c.env.BITEWAY_DB.prepare(
+      "INSERT INTO order_assignments (id,order_id,delivery_partner_id,assigned_by,status) SELECT ?,o.id,d.user_id,?,'assigned' FROM orders o JOIN delivery_profiles d ON d.user_id=? WHERE o.id=? AND o.status='ready_for_pickup' AND d.status='approved' AND d.is_online=1 AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')"
+    ).bind(crypto.randomUUID(),a.id,partnerId,orderId).run();
+    if(!inserted.meta.changes) return fail(c,409,'Order must be ready for pickup and the selected partner must be approved, online and sharing a fresh GPS location.');
+  } catch { return fail(c,409,'Order already has a delivery assignment or is no longer available.'); }
   await event(c.env.BITEWAY_DB,orderId,a.id,'delivery_assigned');
   return c.json({assigned:true});
 });
