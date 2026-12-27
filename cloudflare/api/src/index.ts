@@ -484,7 +484,7 @@ app.post('/api/v1/orders', async (c) => {
   let appliedOffer: any = null;
   if (offerCode) {
     const checked = await findEligibleOffer(db, offerCode, auth.user.id, restaurantId, subtotal);
-    if ('error' in checked) return jsonError(c, 409, checked.error);
+    if ('error' in checked && checked.error) return jsonError(c, 409, checked.error);
     discountPaise = checked.discountPaise;
     appliedOffer = checked.offer;
   }
