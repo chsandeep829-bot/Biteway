@@ -8,7 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'location_picker.dart';
 import 'package:biteway_shared_widgets/biteway_shared_widgets.dart';
-import '../../../packages/shared_services/lib/shared_services.dart';
+import 'package:biteway_shared_services/biteway_shared_services.dart';
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
 
