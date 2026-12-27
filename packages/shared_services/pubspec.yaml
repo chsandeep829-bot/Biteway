@@ -1,0 +1,13 @@
+name: biteway_shared_services
+description: Shared authentication and location services for Biteway Android apps.
+publish_to: 'none'
+version: 0.1.0
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_auth: ^5.4.1
+  http: ^1.2.2
+  biteway_shared_models:
+    path: ../shared_models
