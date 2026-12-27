@@ -6,9 +6,19 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+bool bitewayFirebaseReady = false;
+String? bitewayFirebaseStartupError;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  try {
+    await Firebase.initializeApp();
+    bitewayFirebaseReady = true;
+  } catch (error) {
+    // Keep the customer app usable for email/password and guest browsing
+    // even if the optional native Google/Firebase plugin cannot initialize.
+    bitewayFirebaseStartupError = error.toString();
+  }
   runApp(const BitewayApp());
 }
 
@@ -89,8 +99,25 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   @override
   void initState() { super.initState(); _restore(); }
   Future<void> _restore() async {
-    final saved = await storage.read(key:'biteway_id_token');
-    if (saved != null) { token=saved; try { await request('/auth/me'); verified=true; await loadAccount(); await loadRestaurants(); } catch (_) { token=null; verified=false; await storage.delete(key:'biteway_id_token'); } if(mounted)setState((){}); }
+    try {
+      final saved = await storage.read(key:'biteway_id_token');
+      if (saved != null) {
+        token=saved;
+        try {
+          await request('/auth/me');
+          verified=true;
+          await loadAccount();
+          await loadRestaurants();
+        } catch (_) {
+          token=null;
+          verified=false;
+          await storage.delete(key:'biteway_id_token');
+        }
+      }
+    } catch (error) {
+      if (mounted) notice = 'Startup recovery: $error';
+    }
+    if (mounted) setState(() {});
   }
   Future<void> loadRestaurants() async {
     setState(()=>loading=true);
@@ -119,6 +146,9 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     if(mounted)setState(()=>notice='If this email is registered, a password reset link has been sent.');
   }
   Future<void> signInWithGoogle() async {
+    if (!bitewayFirebaseReady) {
+      throw Exception('Google sign-in is temporarily unavailable. Use email sign-in; startup details: ${bitewayFirebaseStartupError ?? "Firebase unavailable"}');
+    }
     final account = await GoogleSignIn().signIn();
     if (account == null) return;
     final googleAuth = await account.authentication;
