@@ -130,7 +130,7 @@ ops.get('/restaurants/:id/orders', async (c) => {
   const a=c.get('actor'), id=c.req.param('id');
   const owned=await c.env.BITEWAY_DB.prepare('SELECT id FROM restaurants WHERE id=? AND owner_user_id=?').bind(id,a.id).first();
   if(!owned) return fail(c,403,'Restaurant ownership required.');
-  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,o.created_at AS createdAt,u.full_name AS customerName FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.restaurant_id=? ORDER BY o.created_at DESC LIMIT 100').bind(id).all();
+  const r=await c.env.BITEWAY_DB.prepare('SELECT o.id,o.order_number AS orderNumber,o.status,o.total_paise AS totalPaise,o.created_at AS createdAt,u.full_name AS customerName,rl.latitude AS restaurantLatitude,rl.longitude AS restaurantLongitude,ca.latitude AS customerLatitude,ca.longitude AS customerLongitude,dp.latitude AS deliveryLatitude,dp.longitude AS deliveryLongitude,dp.location_updated_at AS deliveryLocationUpdatedAt FROM orders o JOIN users u ON u.id=o.customer_id LEFT JOIN restaurant_locations rl ON rl.restaurant_id=o.restaurant_id AND rl.is_active=1 LEFT JOIN customer_addresses ca ON ca.id=o.delivery_address_id LEFT JOIN order_assignments oa ON oa.order_id=o.id LEFT JOIN delivery_profiles dp ON dp.user_id=oa.delivery_partner_id WHERE o.restaurant_id=? ORDER BY o.created_at DESC LIMIT 100').bind(id).all();
   return c.json({items:r.results||[]});
 });
 ops.post('/restaurants/:id/orders/:orderId/status', async (c) => {
