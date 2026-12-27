@@ -10,13 +10,14 @@ String? bitewayFirebaseStartupError;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Paint the first Flutter frame immediately; Firebase must never block app launch.
+  runApp(const App());
   try {
     await Firebase.initializeApp();
     bitewayFirebaseReady = true;
   } catch (error) {
     bitewayFirebaseStartupError = error.toString();
   }
-  runApp(const App());
 }
 class App extends StatelessWidget{const App({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Admin',theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101426),useMaterial3:true,splashFactory:InkRipple.splashFactory,splashColor:Color(0xFF7185FF).withOpacity(.24),highlightColor:Color(0xFF7185FF).withOpacity(.10)).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF7185FF),brightness:Brightness.dark)),home:const Home());}
 
