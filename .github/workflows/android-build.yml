@@ -199,7 +199,23 @@ jobs:
           gradle.write_text(source)
           print(f"Configured shared release signing in {gradle}")
           PY
-          keytool -list -keystore android/app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          RELEASE_SHA1="$(keytool -list -v -keystore android/app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$RELEASE_SHA1" || { echo "::error::Could not read release keystore SHA-1"; exit 1; }
+          python3 - "$RELEASE_SHA1" <<'PY'
+          import json, pathlib, sys
+          actual = sys.argv[1].lower()
+          config = json.loads(pathlib.Path("android/app/google-services.json").read_text())
+          android = next((c for c in config.get("client", []) if c.get("client_info", {}).get("android_client_info", {}).get("package_name")), None)
+          if not android:
+              raise SystemExit("No Android Firebase client found in google-services.json")
+          oauth = next((o for o in android.get("oauth_client", []) if o.get("client_type") == 1), None)
+          expected = (oauth or {}).get("android_info", {}).get("certificate_hash", "").lower()
+          if not expected:
+              raise SystemExit("Firebase Android OAuth client has no certificate SHA-1")
+          if actual != expected:
+              raise SystemExit(f"Release signing SHA-1 does not match Firebase OAuth SHA-1 (release={actual}, Firebase={expected})")
+          print("Release signing SHA-1 matches Firebase Google OAuth configuration.")
+          PY
       - name: Install Flutter dependencies
         working-directory: apps/${{ matrix.app.name }}
         run: flutter pub get
