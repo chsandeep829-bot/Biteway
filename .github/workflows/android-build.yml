@@ -85,10 +85,10 @@ jobs:
           activity = activities[0]
           activity_source = activity.read_text()
           package_line = f'package {app_id}'
-          if re.search(r'^package\\s+[^\\n]+', activity_source, flags=re.M):
-              activity_source = re.sub(r'^package\\s+[^\\n]+', package_line, activity_source, count=1, flags=re.M)
+          if re.search(r'^package\s+[^\n]+, activity_source, flags=re.M):
+              activity_source = re.sub(r'^package\s+[^\n]+, package_line, activity_source, count=1, flags=re.M)
           else:
-              activity_source = package_line + '\\n\\n' + activity_source
+              activity_source = package_line + '\n\n' + activity_source
           target = kotlin_root / pathlib.Path(*app_id.split('.')) / 'MainActivity.kt'
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(activity_source)
