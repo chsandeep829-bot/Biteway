@@ -55,6 +55,7 @@ class PremiumHero extends StatelessWidget {
 
 class PartnerHome extends StatefulWidget{const PartnerHome({super.key});@override State<PartnerHome> createState()=>_PartnerHomeState();}
 class _PartnerHomeState extends State<PartnerHome>{
+ int selectedTab=0;
  static const base='https://restaurant.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',store=FlutterSecureStorage();
  String? token,restaurantId;bool verified=false;String message='';bool busy=false,showPassword=false;List restaurants=[],orders=[],menuItems=[];
  double? restaurantLatitude,restaurantLongitude;bool _locationPromptShown=false;Timer? ordersTimer;
@@ -84,6 +85,34 @@ class _PartnerHomeState extends State<PartnerHome>{
   if (mounted) setState(() {});
 }
  @override void initState(){super.initState();restore();ordersTimer=Timer.periodic(const Duration(seconds:20),(_){if(token!=null&&verified)refresh();});}
+Widget _buildTabPage(int index) {
+ switch(index) {
+ case 1: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Restaurant orders',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  if(orders.isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No orders yet. New customer orders will appear here.')),
+  for(final o in orders) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   Text('#${o['orderNumber']} · ${o['status']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}'),
+   Wrap(children:[for(final x in ['accepted','preparing','ready_for_pickup'])TextButton(onPressed:busy?null:()=>run(()=>setOrder(o['id'],x)),child:Text(x))])
+  ]))),
+ ]);
+ case 2: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Menu management',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  field('Menu category',category),FilledButton(onPressed:busy?null:()=>run(addCategory),child:const Text('Add category')),
+  field('Item name',item),field('Price in ₹',price),field('Category ID (optional)',categoryId),FilledButton(onPressed:busy?null:()=>run(addItem),child:const Text('Add menu item')),
+  const Divider(),for(final m in menuItems)SwitchListTile(contentPadding:EdgeInsets.zero,secondary:IconButton(tooltip:'Edit price',onPressed:busy?null:()=>run(()=>editPrice(m)),icon:const Icon(Icons.edit_outlined)),title:Text(m['name']),subtitle:Text('₹${(m['pricePaise']/100).toStringAsFixed(2)}'),value:m['isAvailable']==true,onChanged:busy?null:(v)=>run(()=>setAvailability(m['id'],v))),
+ ]);
+ case 3: return ListView(padding:const EdgeInsets.all(18),children:[
+  const PremiumHero(accent:Color(0xFF11A6A0),icon:Icons.local_offer_rounded,title:'Restaurant offers',subtitle:'Promote your menu with Biteway campaigns.'),
+  const Card(child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.sell_outlined,size:46),SizedBox(height:10),Text('No active restaurant campaigns',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),SizedBox(height:6),Text('Verified offers will appear here when the promotion service is enabled.',textAlign:TextAlign.center)]))),
+ ]);
+ default: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Restaurant profile',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  if(restaurantId!=null) Card(child:ListTile(leading:const Icon(Icons.restaurant),title:Text(restaurants.firstWhere((x)=>x['id']==restaurantId,orElse:()=>{'name':'Your restaurant'})['name']),subtitle:Text('Restaurant ID: $restaurantId'))),
+  for(final r in restaurants) ListTile(title:Text(r['name']),subtitle:Text('Application status: ${r['status']}')),
+  if(restaurantId==null) const Text('Complete your restaurant application to unlock restaurant tools.'),
+ ]);
+ }
+}
  @override void dispose(){ordersTimer?.cancel();super.dispose();}
  Future<void> run(Future<void> Function() f)async{setState(()=>busy=true);try{await f();message='Done.';}catch(e){message=e.toString();}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> chooseRestaurantLocation()async{final location=await BitewayLocationPicker.show(context);if(location==null)return;address.text=location.addressLine;locality.text=location.locality;city.text=location.city;pin.text=location.postalCode;restaurantLatitude=location.latitude;restaurantLongitude=location.longitude;if(mounted)setState(()=>message='Restaurant map location confirmed.');}
@@ -107,9 +136,10 @@ class _PartnerHomeState extends State<PartnerHome>{
  }
   Future<void> setOrder(String id,String status)async{await request('/restaurants/$restaurantId/orders/$id/status',method:'POST',body:{'status':status});await refresh();}
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:6),child:TextField(controller:c,keyboardType:label=='Email'?TextInputType.emailAddress:TextInputType.text,autofillHints:label=='Email'?const [AutofillHints.email]:const [AutofillHints.password],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.email_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY PARTNER'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_partner_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(18),children:[const PremiumHero(accent:Color(0xFF11A6A0),icon:Icons.restaurant_rounded,title:'Your kitchen. Your business.',subtitle:'Menus, orders and growth in one place.'),const Text('Restaurant workspace',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),if(message.isNotEmpty)Text(message),
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY PARTNER'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_partner_token');setState((){});},icon:const Icon(Icons.logout))]),body:IndexedStack(index:selectedTab,children:[ListView(padding:const EdgeInsets.all(18),children:[const PremiumHero(accent:Color(0xFF11A6A0),icon:Icons.restaurant_rounded,title:'Your kitchen. Your business.',subtitle:'Menus, orders and growth in one place.'),const Text('Restaurant workspace',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),if(message.isNotEmpty)Text(message),
  if(token==null||!verified)...[Card(color:const Color(0xFF192A30),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.restaurant_menu_rounded,size:68,color:Color(0xFF11A6A0)),const SizedBox(height:14),const Text('Welcome to Biteway Partner',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in to manage your restaurant on Biteway.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:20),field('Email',email),field('Password',password,secret:true),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>run(resetPassword),child:const Text('Forgot password?'))),FilledButton(onPressed:busy?null:()=>run(()=>login(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>login(true)),child:const Text('Create partner account'))]))) ]
  else if(restaurantId==null)...[for(final r in restaurants)ListTile(title:Text(r['name']),subtitle:Text('Application: ${r['status']}')),field('Restaurant name',name),field('Phone',phone),field('FSSAI number',fssai),OutlinedButton.icon(onPressed:busy?null:chooseRestaurantLocation,icon:const Icon(Icons.my_location),label:const Text('Detect restaurant location on map')),if(restaurantLatitude!=null)Text('Confirmed map pin: ${restaurantLatitude!.toStringAsFixed(5)}, ${restaurantLongitude!.toStringAsFixed(5)}'),field('Address',address),field('Area / landmark',locality),field('City',city),field('6-digit PIN',pin),FilledButton(onPressed:busy?null:()=>run(apply),child:const Text('Apply to Biteway'))]
  else...[Text('Restaurant ID: $restaurantId'),field('Menu category',category),FilledButton(onPressed:busy?null:()=>run(addCategory),child:const Text('Add category')),field('Item name',item),field('Price in ₹',price),field('Category ID (optional)',categoryId),FilledButton(onPressed:busy?null:()=>run(addItem),child:const Text('Add menu item')),const Divider(),const Text('Menu items · availability',style:TextStyle(fontSize:20)),for(final m in menuItems)SwitchListTile(contentPadding:EdgeInsets.zero,secondary:IconButton(tooltip:'Edit price',onPressed:busy?null:()=>run(()=>editPrice(m)),icon:const Icon(Icons.edit_outlined)),title:Text(m['name']),subtitle:Text('₹${(m['pricePaise']/100).toStringAsFixed(2)}'),value:m['isAvailable']==true,onChanged:busy?null:(v)=>run(()=>setAvailability(m['id'],v))),const Divider(),const Text('Orders',style:TextStyle(fontSize:20)),for(final o in orders)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('#${o['orderNumber']} · ${o['status']}'),if(o['customerLatitude']!=null&&o['customerLongitude']!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:BitewayTrackingMap(height:180,points:[if(o['restaurantLatitude']!=null&&o['restaurantLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['restaurantLatitude']}'),longitude:double.parse('${o['restaurantLongitude']}'),color:'#11A6A0',label:'Restaurant'),BitewayMapPoint(latitude:double.parse('${o['customerLatitude']}'),longitude:double.parse('${o['customerLongitude']}'),color:'#FFB52E',label:'Customer'),if(o['deliveryLatitude']!=null&&o['deliveryLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['deliveryLatitude']}'),longitude:double.parse('${o['deliveryLongitude']}'),color:'#FF5B45',label:'Delivery partner')])),Wrap(children:[for(final x in ['accepted','preparing','ready_for_pickup'])TextButton(onPressed:busy?null:()=>run(()=>setOrder(o['id'],x)),child:Text(x))])])))]
- ]));
+ ]),_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
+ bottomNavigationBar:(token != null && verified)?NavigationBar(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),destinations:[NavigationDestination(icon:Icon(Icons.dashboard),label:'Dashboard'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'Orders'),NavigationDestination(icon:Icon(Icons.restaurant_menu),label:'Menu'),NavigationDestination(icon:Icon(Icons.local_offer),label:'Offers'),NavigationDestination(icon:Icon(Icons.person),label:'Profile')]) : null);
 }
