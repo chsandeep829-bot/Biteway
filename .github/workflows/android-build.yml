@@ -275,9 +275,20 @@ jobs:
               raise SystemExit(f"Release signing SHA-1 does not match Firebase OAuth SHA-1 (release={actual}, Firebase={expected})")
           print("Release signing SHA-1 matches Firebase Google OAuth configuration.")
           PY
-      - name: Install Flutter dependencies
+      - name: Verify shared packages before analysis
         working-directory: apps/${{ matrix.app.name }}
-        run: flutter pub get
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path(".dart_tool/package_config.json").read_text())
+          names = {item["name"] for item in config["packages"]}
+          required = {"biteway_shared_models", "biteway_shared_services", "biteway_shared_widgets"}
+          missing = sorted(required - names)
+          if missing:
+              raise SystemExit("Shared Flutter packages unresolved before analysis: " + ", ".join(missing))
+          print("Shared package configuration retained for Flutter analysis.")
+          PY
       - name: Analyze Flutter app
         working-directory: apps/${{ matrix.app.name }}
         run: flutter analyze --no-pub --no-fatal-infos
