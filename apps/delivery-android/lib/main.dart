@@ -6,9 +6,17 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+bool bitewayFirebaseReady = false;
+String? bitewayFirebaseStartupError;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  try {
+    await Firebase.initializeApp();
+    bitewayFirebaseReady = true;
+  } catch (error) {
+    bitewayFirebaseStartupError = error.toString();
+  }
   runApp(const BitewayDeliveryApp());
 }
 class BitewayDeliveryApp extends StatelessWidget{
