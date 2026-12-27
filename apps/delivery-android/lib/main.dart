@@ -66,22 +66,78 @@ class DeliveryHomePage extends StatefulWidget{const DeliveryHomePage({super.key}
 class _DeliveryHomePageState extends State<DeliveryHomePage>{
  int selectedTab=0;
  static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',storage=FlutterSecureStorage();
- String? token,email;bool verified=false;String notice='';bool busy=false,showPassword=false;Map? profile;List jobs=[];
+ String? token,email,refreshToken;bool verified=false;String notice='';bool busy=false,showPassword=false,rememberLogin=true;Map? profile;List jobs=[];
  StreamSubscription<Position>? locationSubscription;Timer? jobsTimer;Timer? locationHeartbeatTimer;bool sendingLocation=false;
  final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
  String vehicle='bike';
+ Future<void> _saveSession(String? idToken,String? newRefreshToken) async {
+  token=idToken;
+  refreshToken=newRefreshToken??refreshToken;
+  if(rememberLogin&&token!=null&&refreshToken!=null){
+   await storage.write(key:'biteway_delivery_token',value:token);
+   await storage.write(key:'biteway_delivery_refresh_token',value:refreshToken);
+   await storage.write(key:'biteway_delivery_remember_login',value:'true');
+  }else{
+   await storage.delete(key:'biteway_delivery_token');
+   await storage.delete(key:'biteway_delivery_refresh_token');
+   await storage.write(key:'biteway_delivery_remember_login',value:'false');
+  }
+ }
+ Future<void> _refreshFirebaseSessionToken() async {
+  if(refreshToken==null||refreshToken!.isEmpty)throw Exception('Please sign in again to continue.');
+  final response=await http.post(
+   Uri.https('securetoken.googleapis.com','/v1/token',{'key':key.trim()}),
+   headers:{'Content-Type':'application/x-www-form-urlencoded'},
+   body:Uri(queryParameters:{'grant_type':'refresh_token','refresh_token':refreshToken}).query,
+  ).timeout(const Duration(seconds:25));
+  final data=jsonDecode(response.body) as Map<String,dynamic>;
+  if(response.statusCode!=200)throw Exception('Your saved login expired. Please sign in again.');
+  await _saveSession(data['id_token']?.toString(),data['refresh_token']?.toString());
+ }
  Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool auth=true})async{
-  final h=<String,String>{'Content-Type':'application/json'};if(auth&&token!=null)h['Authorization']='Bearer $token';
-  final u=Uri.parse('$api$path');final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));
-  final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;
+  final u=Uri.parse('$api$path');
+  Future<http.Response> send() {
+   final h=<String,String>{'Content-Type':'application/json'};
+   if(auth&&token!=null)h['Authorization']='Bearer $token';
+   return method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{}));
+  }
+  var response=await send().timeout(const Duration(seconds:25));
+  if(auth&&response.statusCode==401&&refreshToken!=null){
+   await _refreshFirebaseSessionToken();
+   response=await send().timeout(const Duration(seconds:25));
+  }
+  final d=jsonDecode(response.body) as Map<String,dynamic>;
+  if(response.statusCode<200||response.statusCode>=300)throw Exception(d['error']??'Request failed');
+  return d;
  }
  @override void initState(){super.initState();restore();jobsTimer=Timer.periodic(const Duration(seconds:15),(_){if(token!=null&&profile?['status']=='approved')_refreshJobs();});}
- Future<void> restore() async { try { token=await storage.read(key:'biteway_delivery_token'); if(token!=null){ try { await refresh(); } catch (_) { token=null; await storage.delete(key:'biteway_delivery_token'); } } } catch(error) { if(mounted) notice='Startup recovery: $error'; } if(mounted)setState((){}); }
+ Future<void> restore() async {
+  try {
+   rememberLogin=await storage.read(key:'biteway_delivery_remember_login')!='false';
+   if(!rememberLogin){await storage.delete(key:'biteway_delivery_token');await storage.delete(key:'biteway_delivery_refresh_token');}
+   if(rememberLogin){
+    token=await storage.read(key:'biteway_delivery_token');
+    refreshToken=await storage.read(key:'biteway_delivery_refresh_token');
+    if(token!=null){
+     try{
+      if(refreshToken!=null)await _refreshFirebaseSessionToken();
+      await refresh();
+     }catch(_){
+      token=null;refreshToken=null;verified=false;
+      await storage.delete(key:'biteway_delivery_token');
+      await storage.delete(key:'biteway_delivery_refresh_token');
+      notice='Your saved login expired. Please sign in again.';
+     }
+    }
+   }
+  }catch(error){if(mounted)notice='Startup recovery: $error';}
+  if(mounted)setState((){});
+ }
  Future<void> authenticate(bool register)async{
   final endpoint=register?'accounts:signUp':'accounts:signInWithPassword';
   final r=await http.post(Uri.https('identitytoolkit.googleapis.com','/v1/$endpoint',{'key':key.trim()}),headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailC.text.trim(),'password':passwordC.text,'returnSecureToken':true})).timeout(const Duration(seconds:25));
   final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode!=200)throw Exception(d['error']?['message']??'Sign in failed');
-  token=d['idToken'];email=emailC.text.trim();await storage.write(key:'biteway_delivery_token',value:token);
+  email=emailC.text.trim();await _saveSession(d['idToken']?.toString(),d['refreshToken']?.toString());
   if(register){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Verify your email using the link sent by Biteway, then sign in.');}
   else{await refresh();}
  }
@@ -92,10 +148,10 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   final googleAuth = await account.authentication;
   final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
   final result = await FirebaseAuth.instance.signInWithCredential(credential);
-  token = await result.user?.getIdToken();
-  if (token == null) throw Exception('Google sign-in did not return a Firebase ID token.');
+  final googleToken = await result.user?.getIdToken();
+  if (googleToken == null) throw Exception('Google sign-in did not return a Firebase ID token.');
   email = result.user?.email;
-  await storage.write(key: 'biteway_delivery_token', value: token);
+  await _saveSession(googleToken,result.user?.refreshToken);
   await refresh();
  }
  Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(profile?['isOnline']==true){await _startLocationUpdates();}else{await locationSubscription?.cancel();locationSubscription=null;}if(mounted)setState((){});}
@@ -150,11 +206,11 @@ Widget _buildTabPage(int index) {
  Future<void> updateJob(String id,String status)async{await request('/ops/delivery/jobs/$id/status',method:'POST',body:{'status':status});await refresh();}
  void loginDialog(){showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('Delivery partner sign in'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:emailC,decoration:const InputDecoration(labelText:'Email')),TextField(controller:passwordC,obscureText:true,decoration:const InputDecoration(labelText:'Password'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),TextButton(onPressed:()async{try{await authenticate(true);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Register')),FilledButton(onPressed:()async{try{await authenticate(false);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Sign in'))]));}
  Widget input(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:6),child:TextField(controller:c,keyboardType:label.toLowerCase().contains('email')?TextInputType.emailAddress:TextInputType.text,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.email],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.email_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY DELIVERY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:1.5)),actions:[if(token==null)IconButton(onPressed:loginDialog,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{locationSubscription?.cancel();locationSubscription=null;locationHeartbeatTimer?.cancel();locationHeartbeatTimer=null;if(profile?['isOnline']==true){try{await request('/ops/delivery/online',method:'POST',body:{'online':false});}catch(_){}}token=null;verified=false;profile=null;jobs=[];await storage.delete(key:'biteway_delivery_token');setState((){});},icon:const Icon(Icons.logout))]),
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY DELIVERY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:1.5)),actions:[if(token==null)IconButton(onPressed:loginDialog,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{locationSubscription?.cancel();locationSubscription=null;locationHeartbeatTimer?.cancel();locationHeartbeatTimer=null;if(profile?['isOnline']==true){try{await request('/ops/delivery/online',method:'POST',body:{'online':false});}catch(_){}}token=null;verified=false;profile=null;jobs=[];await storage.delete(key:'biteway_delivery_token');await storage.delete(key:'biteway_delivery_refresh_token');setState((){});},icon:const Icon(Icons.logout))]),
  body:IndexedStack(index:(token != null && verified)?selectedTab:0,children:[ListView(padding:const EdgeInsets.all(18),children:[
  const PremiumHero(accent:Color(0xFFFFB52E),icon:Icons.delivery_dining_rounded,title:'Ride. Deliver. Earn.',subtitle:'Every delivery moves you forward.'),const Text('Ready when you are.',style:TextStyle(fontSize:30,fontWeight:FontWeight.bold)),const Text('Your delivery partner workspace.',style:TextStyle(color:Colors.white60)),
  if(notice.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(notice,style:const TextStyle(color:Color(0xFFFF9A70)))),
- if(token==null||!verified)Card(color:const Color(0xFF202B3A),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.delivery_dining_rounded,size:72,color:Color(0xFFFFB52E)),const SizedBox(height:14),const Text('Welcome to Biteway Delivery',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in or create an account to join the Biteway delivery network.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),input('Email address',emailC),input('Password',passwordC,secret:true),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>run(resetPassword),child:const Text('Forgot password?'))),FilledButton(onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Create account'))])))
+ if(token==null||!verified)Card(color:const Color(0xFF202B3A),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.delivery_dining_rounded,size:72,color:Color(0xFFFFB52E)),const SizedBox(height:14),const Text('Welcome to Biteway Delivery',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in or create an account to join the Biteway delivery network.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),input('Email address',emailC),input('Password',passwordC,secret:true),CheckboxListTile(contentPadding:EdgeInsets.zero,value:rememberLogin,onChanged:busy?null:(value)async{rememberLogin=value??true;await storage.write(key:'biteway_delivery_remember_login',value:rememberLogin?'true':'false');if(!rememberLogin){await storage.delete(key:'biteway_delivery_token');await storage.delete(key:'biteway_delivery_refresh_token');}if(mounted)setState((){});},title:const Text('Keep me signed in on this device'),controlAffinity:ListTileControlAffinity.leading),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>run(resetPassword),child:const Text('Forgot password?'))),FilledButton(onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Create account'))])))
  else if(profile==null)Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  const Text('Apply as delivery partner',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),input('Full name',name),input('Phone number',phone),
  DropdownButtonFormField<String>(value:vehicle,items:const [DropdownMenuItem(value:'bike',child:Text('Bike')),DropdownMenuItem(value:'scooter',child:Text('Scooter')),DropdownMenuItem(value:'bicycle',child:Text('Bicycle')),DropdownMenuItem(value:'other',child:Text('Other'))],onChanged:(v)=>setState(()=>vehicle=v??'bike'),decoration:const InputDecoration(labelText:'Vehicle type')),
