@@ -114,6 +114,7 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
   }
 
   Future<void> _select(LatLng point) async {
+    _map?.animateCamera(CameraUpdate.newLatLngZoom(point, 17));
     setState(() {
       _point = point;
       _message = 'Getting address…';
@@ -267,15 +268,28 @@ class _BitewayTrackingMapState extends State<BitewayTrackingMap> {
 
   Future<void> _drawPoints() async {
     final controller = _controller;
-    if (controller == null || widget.points.isEmpty) return;
-    await controller.clearCircles();
-    await controller.addCircles(widget.points.map((p) => CircleOptions(
-      geometry: LatLng(p.latitude, p.longitude),
-      circleRadius: 9,
-      circleColor: p.color,
-      circleStrokeColor: '#FFFFFF',
-      circleStrokeWidth: 2,
-    )).toList());
+    if (controller == null) return;
+    try {
+      await controller.clearCircles();
+      if (widget.points.isEmpty) return;
+      await controller.addCircles(widget.points.map((p) => CircleOptions(
+        geometry: LatLng(p.latitude, p.longitude),
+        circleRadius: 9,
+        circleColor: p.color,
+        circleStrokeColor: '#FFFFFF',
+        circleStrokeWidth: 2,
+      )).toList());
+    } catch (_) {
+      // The style-loaded callback retries once the map is ready.
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant BitewayTrackingMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _drawPoints();
+    });
   }
 
   @override
