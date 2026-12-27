@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:biteway_shared_models/biteway_shared_models.dart';
+import '../../../shared_models/lib/shared_models.dart';
 import 'package:http/http.dart' as http;
 
 class PhotonAddressSearch {
