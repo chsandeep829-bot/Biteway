@@ -95,8 +95,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   Future<void> _saveCustomerSession(String? idToken,String? newRefreshToken) async {
     token=idToken;
     refreshToken=newRefreshToken??refreshToken;
-    if(token!=null)await storage.write(key:'biteway_id_token',value:token);
-    if(refreshToken!=null)await storage.write(key:'biteway_refresh_token',value:refreshToken);
+    if(token!=null)await storage.write(key:'biteway_id_token',value:token!);
+    if(refreshToken!=null)await storage.write(key:'biteway_refresh_token',value:refreshToken!);
   }
   Future<void> _refreshCustomerToken() async {
     if(refreshToken==null||refreshToken!.isEmpty)throw Exception('Please sign in again.');
