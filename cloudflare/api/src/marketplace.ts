@@ -190,10 +190,10 @@ ops.post('/delivery/jobs/:orderId/status', async (c) => {
   const map:Record<string,{from:string,to:string}>={accepted:{from:'assigned',to:'accepted'},picked_up:{from:'accepted',to:'picked_up'},delivered:{from:'picked_up',to:'delivered'}};
   if(!map[next] || x.assignmentStatus!==map[next].from) return fail(c,409,'Delivery status transition is not allowed.');
   const orderStatus=next==='picked_up'?'picked_up':next==='delivered'?'delivered':x.orderStatus;
-  await c.env.BITEWAY_DB.batch([
-    c.env.BITEWAY_DB.prepare('UPDATE order_assignments SET status=?,updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE order_id=?').bind(map[next].to,orderId),
-    c.env.BITEWAY_DB.prepare('UPDATE orders SET status=?,updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE id=?').bind(orderStatus,orderId),
-  ]);
+  const changed=await c.env.BITEWAY_DB.prepare("UPDATE order_assignments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id=? AND delivery_partner_id=? AND status=?")
+    .bind(map[next].to,orderId,a.id,map[next].from).run();
+  if(!changed.meta.changes) return fail(c,409,'This delivery was already updated. Refresh your jobs.');
+  await c.env.BITEWAY_DB.prepare("UPDATE orders SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(orderStatus,orderId).run();
   await event(c.env.BITEWAY_DB,orderId,a.id,next);
   return c.json({updated:true,status:orderStatus});
 });
