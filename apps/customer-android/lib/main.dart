@@ -78,7 +78,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   static const api = 'https://customer.s-d.us.ci/api/v1';
   static const firebaseKey = 'AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg';
   static const storage = FlutterSecureStorage();
-  String? token, email, selectedRestaurant, selectedAddressId;
+  String? token, email, selectedRestaurant, selectedAddressId, refreshToken;
   String signInProvider = 'password';
   String notice = '';
   bool loading = false, verified = false, guestMode = false, loginPasswordVisible = false;
@@ -92,16 +92,39 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   double? addressLatitude, addressLongitude;
   Timer? trackingTimer;
 
+  Future<void> _saveCustomerSession(String? idToken,String? newRefreshToken) async {
+    token=idToken;
+    refreshToken=newRefreshToken??refreshToken;
+    if(token!=null)await storage.write(key:'biteway_id_token',value:token);
+    if(refreshToken!=null)await storage.write(key:'biteway_refresh_token',value:refreshToken);
+  }
+  Future<void> _refreshCustomerToken() async {
+    if(refreshToken==null||refreshToken!.isEmpty)throw Exception('Please sign in again.');
+    final response=await http.post(
+      Uri.https('securetoken.googleapis.com','/v1/token',{'key':firebaseKey.trim()}),
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:Uri(queryParameters:{'grant_type':'refresh_token','refresh_token':refreshToken}).query,
+    ).timeout(const Duration(seconds:25));
+    final data=jsonDecode(response.body) as Map<String,dynamic>;
+    if(response.statusCode!=200)throw Exception('Your saved login expired. Please sign in again.');
+    await _saveCustomerSession(data['id_token']?.toString(),data['refresh_token']?.toString());
+  }
   Future<Map<String,dynamic>> request(String path, {String method='GET', Map<String,dynamic>? body, bool auth=true}) async {
-    final headers = <String,String>{'Content-Type':'application/json'};
-    if (auth && token != null) headers['Authorization'] = 'Bearer $token';
-    final uri = Uri.parse('$api$path');
-    final response = await (method == 'GET'
-      ? http.get(uri, headers: headers)
-      : method == 'DELETE' ? http.delete(uri, headers: headers)
-      : http.post(uri, headers: headers, body: jsonEncode(body ?? {}))).timeout(const Duration(seconds: 25));
-    final data = jsonDecode(response.body) as Map<String,dynamic>;
-    if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(data['error'] ?? 'Request failed');
+    final uri=Uri.parse('$api$path');
+    Future<http.Response> send(){
+      final headers=<String,String>{'Content-Type':'application/json'};
+      if(auth&&token!=null)headers['Authorization']='Bearer $token';
+      if(method=='GET')return http.get(uri,headers:headers);
+      if(method=='DELETE')return http.delete(uri,headers:headers);
+      return http.post(uri,headers:headers,body:jsonEncode(body??{}));
+    }
+    var response=await send().timeout(const Duration(seconds:25));
+    if(auth&&response.statusCode==401&&refreshToken!=null){
+      await _refreshCustomerToken();
+      response=await send().timeout(const Duration(seconds:25));
+    }
+    final data=jsonDecode(response.body) as Map<String,dynamic>;
+    if(response.statusCode<200||response.statusCode>=300)throw Exception(data['error']??'Request failed');
     return data;
   }
 
@@ -110,8 +133,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   Future<void> _restore() async {
     try {
       final saved = await storage.read(key:'biteway_id_token');
+      refreshToken = await storage.read(key:'biteway_refresh_token');
       if (saved != null) {
         token=saved;
+        if(refreshToken!=null)await _refreshCustomerToken();
         signInProvider = await storage.read(key:'biteway_sign_in_provider') ?? 'password';
         try {
           final account = await request('/auth/me');
@@ -123,6 +148,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           token=null;
           verified=false;
           await storage.delete(key:'biteway_id_token');
+          await storage.delete(key:'biteway_refresh_token');
         }
       }
     } catch (error) {
@@ -145,8 +171,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       headers:{'Content-Type':'application/json'},body:jsonEncode({'email':emailValue,'password':password,'returnSecureToken':true})).timeout(const Duration(seconds:25));
     final d=jsonDecode(r.body) as Map<String,dynamic>;
     if(r.statusCode!=200)throw Exception(d['error']?['message']??'Firebase sign-in failed');
-    token=d['idToken']; email=emailValue; signInProvider='password';
-    await storage.write(key:'biteway_id_token',value:token);
+    email=emailValue; signInProvider='password';
+    await _saveCustomerSession(d['idToken']?.toString(),d['refreshToken']?.toString());
     await storage.write(key:'biteway_sign_in_provider',value:signInProvider);
     if(register){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Account created. Check your email for the Biteway verification link, then sign in.');}
     else {try{await request('/auth/firebase/session',method:'POST',body:{'idToken':token});verified=true;await loadAccount();await loadRestaurants();}catch(_){verified=false;await request('/auth/email/verification',method:'POST');setState(()=>notice='Verify your email, then sign in again.');}}
@@ -167,11 +193,11 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final googleAuth = await account.authentication;
     final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
     final result = await FirebaseAuth.instance.signInWithCredential(credential);
-    token = await result.user?.getIdToken();
-    if (token == null) throw Exception('Google sign-in did not return a Firebase ID token.');
+    final googleToken = await result.user?.getIdToken();
+    if (googleToken == null) throw Exception('Google sign-in did not return a Firebase ID token.');
     email = result.user?.email;
     signInProvider = 'google.com';
-    await storage.write(key: 'biteway_id_token', value: token);
+    await _saveCustomerSession(googleToken,result.user?.refreshToken);
     await storage.write(key: 'biteway_sign_in_provider', value: signInProvider);
     await request('/auth/firebase/session', method: 'POST', body: {'idToken': token});
     verified = true;
@@ -195,7 +221,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       if ((data['email'] ?? '').toString().toLowerCase() != (email ?? '').toLowerCase()) {
         throw Exception('The password belongs to a different account.');
       }
-      token = data['idToken'] as String?;
+      await _saveCustomerSession(data['idToken']?.toString(),data['refreshToken']?.toString());
       if (token == null) throw Exception('Firebase did not return a fresh sign-in token.');
     } else {
       if (!bitewayFirebaseReady) throw Exception('Google sign-in is unavailable. Please try again.');
@@ -213,8 +239,9 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       if (result.user?.email?.toLowerCase() != (email ?? '').toLowerCase()) {
         throw Exception('Please re-authenticate with the same Google account used for Biteway.');
       }
-      token = await result.user?.getIdToken(true);
-      if (token == null) throw Exception('Google sign-in did not return a fresh Firebase token.');
+      final freshToken=await result.user?.getIdToken(true);
+      if(freshToken==null)throw Exception('Google sign-in did not return a fresh Firebase token.');
+      await _saveCustomerSession(freshToken,result.user?.refreshToken);
     }
     await storage.write(key: 'biteway_id_token', value: token);
   }
@@ -266,6 +293,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       try { await FirebaseAuth.instance.signOut(); } catch (_) {}
       try { await GoogleSignIn().signOut(); } catch (_) {}
       await storage.delete(key: 'biteway_id_token');
+      await storage.delete(key: 'biteway_refresh_token');
       await storage.delete(key: 'biteway_sign_in_provider');
       token = null;
       email = null;
@@ -441,7 +469,7 @@ Widget _buildTabPage(int index) {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor:const Color(0xFFF7F7F5),
     appBar:AppBar(backgroundColor:const Color(0xFFF7F7F5),foregroundColor:const Color(0xFF171923),elevation:0,title:const Text('♡  BITEWAY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:.4)),actions:[
-      if(token!=null)IconButton(onPressed:()async{trackingTimer?.cancel();trackingTimer=null;token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');await storage.delete(key:'biteway_sign_in_provider');setState((){});},icon:const Icon(Icons.logout)),
+      if(token!=null)IconButton(onPressed:()async{trackingTimer?.cancel();trackingTimer=null;token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');await storage.delete(key:'biteway_refresh_token');await storage.delete(key:'biteway_sign_in_provider');setState((){});},icon:const Icon(Icons.logout)),
       if(guestMode&&!verified)TextButton(onPressed:showAuth,child:const Text('Sign in'))
     ]),
     body:IndexedStack(index:(verified || guestMode)?selectedTab:0,children:[!verified&&!guestMode
