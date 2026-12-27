@@ -256,10 +256,18 @@ app.get('/api/v1/restaurants/:id/menu', async (c) => {
      GROUP BY c.id ORDER BY c.sort_order, c.name`,
   ).bind(id).all<any>();
 
-  return c.json({
-    restaurant,
-    categories: (result.results || []).map((row: any) => ({ ...row, items: JSON.parse(row.items || '[]') })),
-  });
+  const categories = (result.results || []).map((row: any) => ({ ...row, items: JSON.parse(row.items || '[]') }));
+  const uncategorized = await c.env.BITEWAY_DB.prepare(
+    `SELECT id, name, description, price_paise AS pricePaise,
+       is_vegetarian AS isVegetarian, image_url AS imageUrl
+     FROM menu_items
+     WHERE restaurant_id = ? AND category_id IS NULL AND is_available = 1
+     ORDER BY name`,
+  ).bind(id).all<any>();
+  if ((uncategorized.results || []).length > 0) {
+    categories.push({ id: null, name: 'Other items', sortOrder: 2147483647, items: uncategorized.results });
+  }
+  return c.json({ restaurant, categories });
 });
 
 
