@@ -38,6 +38,9 @@ jobs:
           rm -rf test
           sed -i 's/android:label="[^"]*"/android:label="${{ matrix.app.label }}"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || sed -i '/<manifest /a\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+          for permission in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
+            grep -q "android.permission.${permission}" android/app/src/main/AndroidManifest.xml || sed -i "/<manifest /a\\    <uses-permission android:name=\\\"android.permission.${permission}\\\" />" android/app/src/main/AndroidManifest.xml
+          done
           export BITEWAY_APPLICATION_ID='${{ matrix.app.application_id }}'
           python3 - <<'PY'
           import pathlib, re, os
