@@ -244,7 +244,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor:const Color(0xFFF7F7F5),
     appBar:AppBar(backgroundColor:const Color(0xFFF7F7F5),foregroundColor:const Color(0xFF171923),elevation:0,title:const Text('♡  BITEWAY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:.4)),actions:[
-      if(token!=null)IconButton(onPressed:()async{token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout)),
+      if(token!=null)IconButton(onPressed:()async{trackingTimer?.cancel();trackingTimer=null;token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout)),
       if(guestMode&&!verified)TextButton(onPressed:showAuth,child:const Text('Sign in'))
     ]),
     body:!verified&&!guestMode
