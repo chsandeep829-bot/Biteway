@@ -67,7 +67,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  int selectedTab=0;
  static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',storage=FlutterSecureStorage();
  String? token,email,refreshToken;bool verified=false;String notice='';bool busy=false,showPassword=false,rememberLogin=true;Map? profile;List jobs=[];
- StreamSubscription<Position>? locationSubscription;Timer? jobsTimer;Timer? locationHeartbeatTimer;bool sendingLocation=false;
+ StreamSubscription<Position>? locationSubscription;Timer? jobsTimer;Timer? locationHeartbeatTimer;bool sendingLocation=false;bool jobsLoadedOnce=false;final Set<String> knownJobIds={};
  final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
  String vehicle='bike';
  Future<void> _saveSession(String? idToken,String? newRefreshToken) async {
@@ -154,10 +154,29 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   await _saveSession(googleToken,result.user?.refreshToken);
   await refresh();
  }
- Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(profile?['isOnline']==true){await _startLocationUpdates();}else{await locationSubscription?.cancel();locationSubscription=null;}if(mounted)setState((){});}
+ Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');profile=p['profile'];await _loadJobs(playAlert:false);if(profile?['isOnline']==true){await _startLocationUpdates();}else{await locationSubscription?.cancel();locationSubscription=null;}if(mounted)setState((){});}
+ Future<void> _loadJobs({bool playAlert=true})async{
+  final response=await request('/ops/delivery/jobs');
+  final items=List<Map<String,dynamic>>.from((response['items']??[]).map((x)=>Map<String,dynamic>.from(x as Map)));
+  final currentAssigned=items.where((x)=>x['status']=='assigned').map((x)=>'${x['id']}').toSet();
+  final newOffers=jobsLoadedOnce?currentAssigned.difference(knownJobIds):<String>{};
+  jobs=items;
+  knownJobIds..clear()..addAll(items.map((x)=>'${x['id']}'));
+  if(playAlert&&newOffers.isNotEmpty){
+   unawaited(SystemSound.play(SystemSoundType.alert));
+   unawaited(HapticFeedback.vibrate());
+   if(mounted)setState(()=>notice='New delivery offer received. Accept or reject it.');
+  }
+  jobsLoadedOnce=true;
+  if(mounted)setState((){});
+ }
+ int _samePickupCount(Map job){
+  final key='${job['pickupAddress']??''}|${job['pickupCity']??''}';
+  return jobs.where((x)=>'${x['pickupAddress']??''}|${x['pickupCity']??''}'==key&&x['status']!='delivered'&&x['status']!='cancelled'&&x['status']!='rejected').length;
+ }
  Future<void> run(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();setState(()=>notice='Updated successfully.');}catch(e){setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> apply()async{await request('/ops/delivery/apply',method:'POST',body:{'fullName':name.text.trim(),'phone':phone.text.trim(),'vehicleType':vehicle,'vehicleNumber':vehicleNo.text.trim()});await refresh();}
- Future<void> _refreshJobs()async{try{final j=await request('/ops/delivery/jobs');if(mounted)setState(()=>jobs=j['items']??[]);}catch(_){}}
+ Future<void> _refreshJobs()async{try{await _loadJobs();}catch(_){}}
  Future<void> _startLocationUpdates()async{await locationSubscription?.cancel();locationHeartbeatTimer?.cancel();final settings=AndroidSettings(accuracy:LocationAccuracy.high,distanceFilter:15,intervalDuration:const Duration(seconds:15),foregroundNotificationConfig:const ForegroundNotificationConfig(notificationTitle:'Biteway Delivery is online',notificationText:'Sharing live location for active deliveries.',notificationChannelName:'Biteway live delivery tracking',enableWakeLock:true,setOngoing:true));locationSubscription=Geolocator.getPositionStream(locationSettings:settings).listen((position){_sendPosition(position);},onError:(Object error){if(mounted)setState(()=>notice='Live GPS paused: $error');});try{final current=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:15)));await _sendPosition(current);}catch(_){}locationHeartbeatTimer=Timer.periodic(const Duration(seconds:30),(_){if(token==null||profile?['isOnline']!=true)return;Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:15))).then(_sendPosition).catchError((Object _){});});}
  Future<void> _sendPosition(Position position)async{if(sendingLocation||token==null||profile?['isOnline']!=true)return;sendingLocation=true;try{await request('/ops/delivery/location',method:'POST',body:{'latitude':position.latitude,'longitude':position.longitude});}catch(_){}finally{sendingLocation=false;}}
  Future<void> online(bool value)async{if(value){if(!await Geolocator.isLocationServiceEnabled())throw Exception('Turn on device location before going online.');var permission=await Geolocator.checkPermission();if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)throw Exception('Allow location permission before going online so customers can track their delivery.');}await request('/ops/delivery/online',method:'POST',body:{'online':value});if(!value){await locationSubscription?.cancel();locationSubscription=null;locationHeartbeatTimer?.cancel();locationHeartbeatTimer=null;}await refresh();}
@@ -169,14 +188,17 @@ Widget _buildTabPage(int index) {
   for(final j in jobs.where((x)=>x['status']!='delivered'&&x['status']!='cancelled'))
    Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('Order #${j['orderNumber']} · ${j['status']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+    if(_samePickupCount(j)>1)Text('Same pickup batch · ${_samePickupCount(j)} active orders',style:const TextStyle(color:Color(0xFFFFB52E),fontWeight:FontWeight.w600)),
+    if(j['status']=='assigned')const Text('New delivery offer · Accept or reject',style:TextStyle(color:Color(0xFFFFB52E))),
     Text('Pickup: ${j['pickupAddress']}, ${j['pickupCity']}'),
     Text('Drop: ${j['dropAddress']}, ${j['dropCity']}'),
     if(j['pickupLatitude']!=null&&j['pickupLongitude']!=null&&j['dropLatitude']!=null&&j['dropLongitude']!=null)
      BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${j['pickupLatitude']}'),longitude:double.parse('${j['pickupLongitude']}'),color:'#11A6A0',label:'Pickup'),BitewayMapPoint(latitude:double.parse('${j['dropLatitude']}'),longitude:double.parse('${j['dropLongitude']}'),color:'#FFB52E',label:'Dropoff')]),
     Wrap(spacing:8,children:[
      OutlinedButton.icon(onPressed:()=>run(()=>openNavigation(j)),icon:const Icon(Icons.navigation),label:const Text('Navigate')),
-     if(j['status']=='assigned')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
-     if(j['status']=='accepted')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'picked_up')),child:const Text('Picked up')),
+     if(j['status']=='assigned')FilledButton(onPressed:busy?null:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
+     if(j['status']=='assigned')OutlinedButton(onPressed:busy?null:()=>run(()=>updateJob(j['id'],'rejected')),child:const Text('Reject')),
+     if(j['status']=='accepted')FilledButton(onPressed:busy?null:()=>run(()=>updateJob(j['id'],'picked_up')),child:const Text('Picked up')),
      if(j['status']=='picked_up')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'delivered')),child:const Text('Delivered')),
     ]),
    ]))),
@@ -241,12 +263,16 @@ Widget _buildTabPage(int index) {
  const Text('Assigned deliveries',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
  if(jobs.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('No assigned deliveries yet.',style:TextStyle(color:Colors.white60))),
  for(final j in jobs)Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- Text('Order #${j['orderNumber']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),Text('Pickup: ${j['pickupAddress']}, ${j['pickupCity']}'),Text('Drop: ${j['dropAddress']}, ${j['dropCity']}'),Text('Status: ${j['status']}'),
+ Text('Order #${j['orderNumber']} · ${j['status']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
+ if(_samePickupCount(j)>1)Text('Same pickup batch · ${_samePickupCount(j)} active orders',style:const TextStyle(color:Color(0xFFFFB52E),fontWeight:FontWeight.w600)),
+ if(j['status']=='assigned')const Text('NEW OFFER · Please accept or reject',style:TextStyle(color:Color(0xFFFFB52E),fontWeight:FontWeight.bold)),
+ Text('Pickup: ${j['pickupAddress']}, ${j['pickupCity']}'),Text('Drop: ${j['dropAddress']}, ${j['dropCity']}'),
  if(j['pickupLatitude']!=null&&j['pickupLongitude']!=null&&j['dropLatitude']!=null&&j['dropLongitude']!=null)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${j['pickupLatitude']}'),longitude:double.parse('${j['pickupLongitude']}'),color:'#11A6A0',label:'Pickup'),BitewayMapPoint(latitude:double.parse('${j['dropLatitude']}'),longitude:double.parse('${j['dropLongitude']}'),color:'#FFB52E',label:'Dropoff'),if(j['deliveryLatitude']!=null&&j['deliveryLongitude']!=null)BitewayMapPoint(latitude:double.parse('${j['deliveryLatitude']}'),longitude:double.parse('${j['deliveryLongitude']}'),color:'#FF5B45',label:'Your live location')])),
  OutlinedButton.icon(onPressed:()=>run(()=>openNavigation(j)),icon:const Icon(Icons.navigation),label:Text(j['status']=='picked_up'?'Navigate to customer':'Navigate to restaurant')),
  const SizedBox(height:8),Wrap(spacing:8,children:[
- if(j['status']=='assigned')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
- if(j['status']=='accepted')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'picked_up')),child:const Text('Picked up')),
+ if(j['status']=='assigned')FilledButton(onPressed:busy?null:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
+ if(j['status']=='assigned')OutlinedButton(onPressed:busy?null:()=>run(()=>updateJob(j['id'],'rejected')),child:const Text('Reject')),
+ if(j['status']=='accepted')FilledButton(onPressed:busy?null:()=>run(()=>updateJob(j['id'],'picked_up')),child:const Text('Picked up')),
  if(j['status']=='picked_up')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'delivered')),child:const Text('Delivered')),
  ])
  ])))
