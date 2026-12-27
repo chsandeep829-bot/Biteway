@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -5,6 +6,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'location_picker.dart';
 
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
@@ -60,6 +64,7 @@ class DeliveryHomePage extends StatefulWidget{const DeliveryHomePage({super.key}
 class _DeliveryHomePageState extends State<DeliveryHomePage>{
  static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',storage=FlutterSecureStorage();
  String? token,email;bool verified=false;String notice='';bool busy=false,showPassword=false;Map? profile;List jobs=[];
+ Timer? locationTimer;bool sendingLocation=false;
  final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
  String vehicle='bike';
  Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool auth=true})async{
@@ -90,10 +95,14 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   await storage.write(key: 'biteway_delivery_token', value: token);
   await refresh();
  }
- Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(mounted)setState((){});}
+ Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');final j=await request('/ops/delivery/jobs');profile=p['profile'];jobs=j['items']??[];if(profile?['isOnline']==true){_startLocationUpdates();}else{locationTimer?.cancel();locationTimer=null;}if(mounted)setState((){});}
  Future<void> run(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();setState(()=>notice='Updated successfully.');}catch(e){setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> apply()async{await request('/ops/delivery/apply',method:'POST',body:{'fullName':name.text.trim(),'phone':phone.text.trim(),'vehicleType':vehicle,'vehicleNumber':vehicleNo.text.trim()});await refresh();}
- Future<void> online(bool value)async{await request('/ops/delivery/online',method:'POST',body:{'online':value});await refresh();}
+ void _startLocationUpdates(){locationTimer?.cancel();_sendCurrentLocation();locationTimer=Timer.periodic(const Duration(seconds:20),(_)=>_sendCurrentLocation());}
+ Future<void> _sendCurrentLocation()async{if(sendingLocation||token==null||profile?['isOnline']!=true)return;sendingLocation=true;try{if(!await Geolocator.isLocationServiceEnabled())return;var permission=await Geolocator.checkPermission();if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)return;final p=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high));await request('/ops/delivery/location',method:'POST',body:{'latitude':p.latitude,'longitude':p.longitude});}catch(_){}finally{sendingLocation=false;}}
+ Future<void> online(bool value)async{await request('/ops/delivery/online',method:'POST',body:{'online':value});if(!value){locationTimer?.cancel();locationTimer=null;}await refresh();}
+ Future<void> openNavigation(Map job)async{final isDrop=job['status']=='picked_up';final lat=isDrop?job['dropLatitude']:job['pickupLatitude'];final lon=isDrop?job['dropLongitude']:job['pickupLongitude'];if(lat==null||lon==null)throw Exception('This delivery has no saved map pin yet.');final url=Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=driving');if(!await launchUrl(url,mode:LaunchMode.externalApplication))throw Exception('Could not open navigation.');}
+ @override void dispose(){locationTimer?.cancel();super.dispose();}
  Future<void> updateJob(String id,String status)async{await request('/ops/delivery/jobs/$id/status',method:'POST',body:{'status':status});await refresh();}
  void loginDialog(){showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('Delivery partner sign in'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:emailC,decoration:const InputDecoration(labelText:'Email')),TextField(controller:passwordC,obscureText:true,decoration:const InputDecoration(labelText:'Password'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),TextButton(onPressed:()async{try{await authenticate(true);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Register')),FilledButton(onPressed:()async{try{await authenticate(false);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Sign in'))]));}
  Widget input(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:6),child:TextField(controller:c,keyboardType:label.toLowerCase().contains('email')?TextInputType.emailAddress:TextInputType.text,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.email],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.email_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
@@ -116,6 +125,8 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  if(jobs.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('No assigned deliveries yet.',style:TextStyle(color:Colors.white60))),
  for(final j in jobs)Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  Text('Order #${j['orderNumber']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),Text('Pickup: ${j['pickupAddress']}, ${j['pickupCity']}'),Text('Drop: ${j['dropAddress']}, ${j['dropCity']}'),Text('Status: ${j['status']}'),
+ if(j['pickupLatitude']!=null&&j['pickupLongitude']!=null&&j['dropLatitude']!=null&&j['dropLongitude']!=null)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${j['pickupLatitude']}'),longitude:double.parse('${j['pickupLongitude']}'),color:'#11A6A0',label:'Pickup'),BitewayMapPoint(latitude:double.parse('${j['dropLatitude']}'),longitude:double.parse('${j['dropLongitude']}'),color:'#FFB52E',label:'Dropoff')])),
+ OutlinedButton.icon(onPressed:()=>run(()=>openNavigation(j)),icon:const Icon(Icons.navigation),label:Text(j['status']=='picked_up'?'Navigate to customer':'Navigate to restaurant')),
  const SizedBox(height:8),Wrap(spacing:8,children:[
  if(j['status']=='assigned')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
  if(j['status']=='accepted')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'picked_up')),child:const Text('Picked up')),
