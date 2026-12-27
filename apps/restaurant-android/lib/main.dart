@@ -88,7 +88,7 @@ class _PartnerHomeState extends State<PartnerHome>{
      const SizedBox(height:20),const Text('Need help? Contact Partner Support through the Biteway help channel.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF65707D),height:1.4))
    ]),
    if(message.isNotEmpty)Padding(padding:const EdgeInsets.only(top:14),child:Text(message,textAlign:TextAlign.center,style:const TextStyle(color:Color(0xFF117F91))))
- ])))):ListView(padding:const EdgeInsets.all(18),children:[
+ ]))))):ListView(padding:const EdgeInsets.all(18),children:[
    const PremiumHero(accent:Color(0xFF11A6A0),icon:Icons.restaurant_rounded,title:'Your kitchen. Your business.',subtitle:'Menus, orders and growth in one place.'),
    const Text('Restaurant workspace',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),if(message.isNotEmpty)Text(message),
    if(restaurantId==null)...[for(final r in restaurants)ListTile(title:Text(r['name']),subtitle:Text('Application: ${r['status']}')),field('Restaurant name',name),field('Phone',phone),field('FSSAI number',fssai),field('Address',address),field('City',city),field('6-digit PIN',pin),FilledButton(onPressed:busy?null:()=>run(apply),child:const Text('Apply to Biteway'))]
