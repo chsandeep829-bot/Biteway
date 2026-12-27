@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -56,7 +57,7 @@ class PartnerHome extends StatefulWidget{const PartnerHome({super.key});@overrid
 class _PartnerHomeState extends State<PartnerHome>{
  static const base='https://restaurant.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',store=FlutterSecureStorage();
  String? token,restaurantId;bool verified=false;String message='';bool busy=false,showPassword=false;List restaurants=[],orders=[];
- double? restaurantLatitude,restaurantLongitude;bool _locationPromptShown=false;
+ double? restaurantLatitude,restaurantLongitude;bool _locationPromptShown=false;Timer? ordersTimer;
  TextEditingController locality=TextEditingController();
  final email=TextEditingController(),password=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),address=TextEditingController(),city=TextEditingController(),pin=TextEditingController(),fssai=TextEditingController(),category=TextEditingController(),item=TextEditingController(),price=TextEditingController(),categoryId=TextEditingController();
  Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool ops=true})async{final headers={'Content-Type':'application/json','Authorization':'Bearer $token'};final uri=Uri.parse(base+(ops?'/ops':'')+path);final r=await(method=='GET'?http.get(uri,headers:headers):http.post(uri,headers:headers,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
@@ -82,7 +83,8 @@ class _PartnerHomeState extends State<PartnerHome>{
   }
   if (mounted) setState(() {});
 }
- @override void initState(){super.initState();restore();}
+ @override void initState(){super.initState();restore();ordersTimer=Timer.periodic(const Duration(seconds:20),(_){if(token!=null&&verified)refresh();});}
+ @override void dispose(){ordersTimer?.cancel();super.dispose();}
  Future<void> run(Future<void> Function() f)async{setState(()=>busy=true);try{await f();message='Done.';}catch(e){message=e.toString();}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> chooseRestaurantLocation()async{final location=await BitewayLocationPicker.show(context);if(location==null)return;address.text=location.addressLine;locality.text=location.locality;city.text=location.city;pin.text=location.postalCode;restaurantLatitude=location.latitude;restaurantLongitude=location.longitude;if(mounted)setState(()=>message='Restaurant map location confirmed.');}
  Future<void> apply()async{if(restaurantLatitude==null||restaurantLongitude==null)throw Exception('Detect and confirm your restaurant location on the map first.');await request('/restaurants/apply',method:'POST',body:{'name':name.text,'phone':phone.text,'email':email.text,'addressLine':address.text,'locality':locality.text,'city':city.text,'state':'Andhra Pradesh','postalCode':pin.text,'latitude':restaurantLatitude,'longitude':restaurantLongitude,'fssaiNumber':fssai.text,'cuisineTypes':['Indian']});await refresh();}
