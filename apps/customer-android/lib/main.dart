@@ -73,6 +73,7 @@ class CustomerHomePage extends StatefulWidget {
 }
 
 class _CustomerHomePageState extends State<CustomerHomePage> {
+ int selectedTab=0;
   static const api = 'https://customer.s-d.us.ci/api/v1';
   static const firebaseKey = 'AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg';
   static const storage = FlutterSecureStorage();
@@ -260,6 +261,40 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       FilledButton(onPressed:()async{try{await placeOrder();if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Place order')),
     ]))));
   }
+Widget _buildTabPage(int index) {
+ switch(index) {
+ case 1: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Find your next favourite',style:TextStyle(fontSize:25,fontWeight:FontWeight.bold,color:Color(0xFF171923))),
+  TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search restaurants or cuisine',filled:true),onSubmitted:(_)=>loadRestaurants()),
+  TextField(controller:pin,decoration:const InputDecoration(prefixIcon:Icon(Icons.location_on_outlined),hintText:'City or 6-digit PIN')),
+  Align(alignment:Alignment.centerRight,child:TextButton(onPressed:loadRestaurants,child:const Text('Search'))),
+  for(final r in restaurants) Card(color:Colors.white,child:ListTile(leading:const CircleAvatar(child:Icon(Icons.restaurant)),title:Text(r['name'],style:const TextStyle(color:Color(0xFF171923))),subtitle:Text(r['city']),trailing:const Icon(Icons.chevron_right),onTap:()=>openMenu(r))),
+ ]);
+ case 2: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Your orders',style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),
+  if(token==null) const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('Sign in to view your orders'),subtitle:Text('Your order history and live tracking appear here.'))),
+  if(token!=null&&orders.isEmpty) const Padding(padding:EdgeInsets.all(20),child:Text('No orders yet. Your orders will appear here.')),
+  for(final o in orders) Card(child:Column(children:[
+   ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text('${o['status']} · ₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}')),
+   if(o['status']=='placed') Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:loading?null:()async{setState(()=>loading=true);try{await cancelOrder(o['id']);}catch(e){if(mounted)setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>loading=false);}},icon:const Icon(Icons.cancel_outlined),label:const Text('Cancel order'))),
+   if(o['deliveryLatitude']!=null&&o['deliveryLongitude']!=null) Padding(padding:const EdgeInsets.all(10),child:BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${o['deliveryLatitude']}'),longitude:double.parse('${o['deliveryLongitude']}'),color:'#FF5B45',label:'Delivery partner'),if(o['restaurantLatitude']!=null&&o['restaurantLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['restaurantLatitude']}'),longitude:double.parse('${o['restaurantLongitude']}'),color:'#11A6A0',label:'Restaurant'),if(o['customerLatitude']!=null&&o['customerLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['customerLatitude']}'),longitude:double.parse('${o['customerLongitude']}'),color:'#FFB52E',label:'Your address')])),
+  ])),
+ ]);
+ case 3: return ListView(padding:const EdgeInsets.all(18),children:[
+  const PremiumHero(accent:BitewayApp.orange,icon:Icons.local_offer_rounded,title:'Biteway Offers',subtitle:'Deals and savings in one place.'),
+  const Card(color:Colors.white,child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.sell_outlined,size:48,color:BitewayApp.orange),SizedBox(height:12),Text('No active offers right now',style:TextStyle(color:Color(0xFF171923),fontSize:18,fontWeight:FontWeight.bold)),SizedBox(height:6),Text('New verified Biteway deals will appear here when campaigns are launched.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF777B84)))]))),
+ ]);
+ default: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Your profile',style:TextStyle(fontSize:25,fontWeight:FontWeight.bold,color:Color(0xFF171923))),
+  Card(color:Colors.white,child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(email??'Guest account',style:const TextStyle(color:Color(0xFF171923))),subtitle:Text(verified?'Biteway customer':'Browse mode'))),
+  const SizedBox(height:12),const Text('Saved delivery addresses',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF171923))),
+  if(addresses.isEmpty) const Text('No saved addresses yet.'),
+  for(final a in addresses) Card(color:Colors.white,child:ListTile(leading:const Icon(Icons.location_on,color:BitewayApp.orange),title:Text(a['label']??'Address',style:const TextStyle(color:Color(0xFF171923))),subtitle:Text('${a['addressLine']}, ${a['city']} · ${a['postalCode']}',style:const TextStyle(color:Color(0xFF777B84))),trailing:a['isDefault']==true?const Icon(Icons.check_circle,color:BitewayApp.orange):null)),
+  if(token!=null) FilledButton.icon(onPressed:showAddressSetup,icon:const Icon(Icons.add_location_alt),label:const Text('Add / change address')),
+  if(token==null) FilledButton(onPressed:showAuth,child:const Text('Sign in')),
+ ]);
+ }
+}
   @override
   void dispose(){trackingTimer?.cancel();search.dispose();pin.dispose();loginEmail.dispose();loginPassword.dispose();recipient.dispose();phone.dispose();line.dispose();locality.dispose();city.dispose();state.dispose();super.dispose();}
   @override
@@ -269,7 +304,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       if(token!=null)IconButton(onPressed:()async{trackingTimer?.cancel();trackingTimer=null;token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout)),
       if(guestMode&&!verified)TextButton(onPressed:showAuth,child:const Text('Sign in'))
     ]),
-    body:!verified&&!guestMode
+    body:IndexedStack(index:selectedTab,children:[!verified&&!guestMode
       ?SafeArea(child:LayoutBuilder(builder:(context,box)=>SingleChildScrollView(child:Column(children:[
         SizedBox(height:box.maxHeight*.40,child:Stack(fit:StackFit.expand,children:[
           Image.network('https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=1200&auto=format&fit=crop',fit:BoxFit.cover,
@@ -315,5 +350,6 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         const SizedBox(height:18),Card(color:Colors.white,child:ListTile(title:Text('Cart · ₹${(subtotal/100).toStringAsFixed(2)}',style:const TextStyle(color:Color(0xFF171923))),subtitle:Text('${cart.length} item types · COD'),trailing:FilledButton(onPressed:cart.isEmpty?null:showCheckout,child:const Text('Checkout')))),
         if(token!=null)...[const SizedBox(height:16),const Text('Your orders',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),for(final o in orders)...[ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text(o['status']),trailing:Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}')),if(o['status']=='placed')Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:loading?null:()async{setState(()=>loading=true);try{await cancelOrder(o['id']);}catch(e){if(mounted)setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>loading=false);}},icon:const Icon(Icons.cancel_outlined),label:const Text('Cancel order'))),if(o['deliveryLatitude']!=null&&o['deliveryLongitude']!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${o['deliveryLatitude']}'),longitude:double.parse('${o['deliveryLongitude']}'),color:'#FF5B45',label:'Delivery partner'),if(o['restaurantLatitude']!=null&&o['restaurantLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['restaurantLatitude']}'),longitude:double.parse('${o['restaurantLongitude']}'),color:'#11A6A0',label:'Restaurant'),if(o['customerLatitude']!=null&&o['customerLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['customerLatitude']}'),longitude:double.parse('${o['customerLongitude']}'),color:'#FFB52E',label:'Delivery address')]))]]
       ])
-  );
+  ,_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
+ bottomNavigationBar:(verified || guestMode)?NavigationBar(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),destinations:[NavigationDestination(icon:Icon(Icons.home),label:'Home'),NavigationDestination(icon:Icon(Icons.search),label:'Search'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'Orders'),NavigationDestination(icon:Icon(Icons.local_offer),label:'Offers'),NavigationDestination(icon:Icon(Icons.person),label:'Profile')]) : null);
 }
