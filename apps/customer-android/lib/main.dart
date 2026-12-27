@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'location_picker.dart';
 
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
@@ -80,7 +81,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   List restaurants = [], categories = [], orders = [], addresses = [];
   final Map<String, Map<String, dynamic>> cart = {};
   final search = TextEditingController(), pin = TextEditingController(), loginEmail = TextEditingController(), loginPassword = TextEditingController();
-  final recipient = TextEditingController(), phone = TextEditingController(), line = TextEditingController(), city = TextEditingController(), state = TextEditingController(text: 'Andhra Pradesh');
+  final recipient = TextEditingController(), phone = TextEditingController(), line = TextEditingController(), locality = TextEditingController(), city = TextEditingController(), state = TextEditingController(text: 'Andhra Pradesh');
+  double? addressLatitude, addressLongitude;
 
   Future<Map<String,dynamic>> request(String path, {String method='GET', Map<String,dynamic>? body, bool auth=true}) async {
     final headers = <String,String>{'Content-Type':'application/json'};
@@ -167,6 +169,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   Future<void> loadAccount() async {
     final a=await request('/addresses'),o=await request('/orders');
     addresses=a['items']??[];orders=o['items']??[];
+    if(addresses.isEmpty && verified){Future.delayed(const Duration(milliseconds:900),(){if(mounted && verified && addresses.isEmpty)showAddressSetup();});}
   }
   Future<void> openMenu(Map restaurant) async {
     try {final r=await http.get(Uri.parse('$api/restaurants/${restaurant['id']}/menu'),headers:{'Authorization':'Bearer $token'});final d=jsonDecode(r.body);if(r.statusCode!=200)throw Exception(d['error']??'Menu unavailable');
@@ -183,8 +186,24 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
   int get subtotal => cart.values.fold(0,(s,x)=>s+(x['item']['pricePaise'] as int)*(x['quantity'] as int));
   Future<void> saveAddress() async {
-    final d=await request('/addresses',method:'POST',body:{'recipientName':recipient.text,'phone':phone.text,'addressLine':line.text,'city':city.text,'state':state.text,'postalCode':pin.text,'label':'Home'});
-    addresses=[d,...addresses];setState(()=>notice='Address saved.');
+    final d=await request('/addresses',method:'POST',body:{'recipientName':recipient.text,'phone':phone.text,'addressLine':line.text,'locality':locality.text,'city':city.text,'state':state.text,'postalCode':pin.text,'latitude':addressLatitude,'longitude':addressLongitude,'label':'Home','isDefault':true});
+    addresses=[d,...addresses];setState(()=>notice='Delivery address saved.');
+  }
+  Future<void> showAddressSetup() async {
+    final location=await BitewayLocationPicker.show(context);
+    if(location==null || !mounted)return;
+    line.text=location.addressLine;locality.text=location.locality;city.text=location.city;state.text=location.state;pin.text=location.postalCode;
+    addressLatitude=location.latitude;addressLongitude=location.longitude;
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('Complete delivery address'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Text('Map pin confirmed: ${location.latitude.toStringAsFixed(5)}, ${location.longitude.toStringAsFixed(5)}'),
+      TextField(controller:recipient,decoration:const InputDecoration(labelText:'Recipient name')),
+      TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'Phone number')),
+      TextField(controller:line,decoration:const InputDecoration(labelText:'House / street / building')),
+      TextField(controller:locality,decoration:const InputDecoration(labelText:'Area / landmark')),
+      TextField(controller:city,decoration:const InputDecoration(labelText:'City')),
+      TextField(controller:state,decoration:const InputDecoration(labelText:'State')),
+      TextField(controller:pin,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'6-digit PIN code',counterText:'')),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()async{try{await saveAddress();if(ctx.mounted)Navigator.pop(ctx);}catch(e){if(mounted)setState(()=>notice=e.toString());}},child:const Text('Save address'))]));
   }
   Future<void> placeOrder() async {
     if(token==null)throw Exception('Sign in before placing an order.');
@@ -209,13 +228,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       for(final e in cart.entries) ListTile(title:Text(e.value['item']['name']),subtitle:Text('Qty: ${e.value['quantity']}')),
       const Divider(),const Text('Delivery address',style:TextStyle(fontWeight:FontWeight.bold)),
       if(addresses.isEmpty)...[
-        TextField(controller:recipient,decoration:const InputDecoration(labelText:'Recipient name')),
-        TextField(controller:phone,decoration:const InputDecoration(labelText:'Phone number'),keyboardType:TextInputType.phone),
-        TextField(controller:line,decoration:const InputDecoration(labelText:'Address')),
-        TextField(controller:city,decoration:const InputDecoration(labelText:'City')),
-        TextField(controller:state,decoration:const InputDecoration(labelText:'State')),
-        TextField(controller:pin,decoration:const InputDecoration(labelText:'6-digit PIN'),keyboardType:TextInputType.number),
-        FilledButton(onPressed:()async{try{await saveAddress();if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Save address')),
+        const Text('Detect your current location and confirm the pin on the map.'),
+        FilledButton.icon(onPressed:showAddressSetup,icon:const Icon(Icons.my_location),label:const Text('Choose delivery location')),
       ]else Text('${addresses.first['addressLine']}, ${addresses.first['city']} · ${addresses.first['postalCode']}'),
       const SizedBox(height:12),const Text('Payment: Cash on delivery'),
       FilledButton(onPressed:()async{try{await placeOrder();if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Place order')),
@@ -263,6 +277,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         if(guestMode&&!verified)Align(alignment:Alignment.centerRight,child:TextButton(onPressed:showAuth,child:const Text('Sign in'))),
         const Text('Good food. Good mood.',style:TextStyle(color:Color(0xFF171923),fontSize:28,fontWeight:FontWeight.bold)),
         Text(email??'Discover meals around your delivery location.',style:const TextStyle(color:Color(0xFF777B84))),
+        if(token!=null)Card(color:Colors.white,child:ListTile(leading:const Icon(Icons.location_on,color:BitewayApp.orange),title:Text(addresses.isEmpty?'Add delivery address':'Deliver to ${addresses.first['city']}',style:const TextStyle(color:Color(0xFF171923),fontWeight:FontWeight.bold)),subtitle:Text(addresses.isEmpty?'Detect your GPS location and confirm the map pin':'${addresses.first['addressLine']}, ${addresses.first['postalCode']}',style:const TextStyle(color:Color(0xFF777B84))),trailing:TextButton(onPressed:showAddressSetup,child:Text(addresses.isEmpty?'ADD':'CHANGE')))),
         if(notice.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(notice,style:const TextStyle(color:BitewayApp.orange))),
         TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search restaurants or cuisine',filled:true),onSubmitted:(_)=>loadRestaurants()),
         TextField(controller:pin,decoration:const InputDecoration(prefixIcon:Icon(Icons.location_on_outlined),hintText:'City or 6-digit PIN')),
