@@ -259,7 +259,7 @@ ops.post('/admin/orders/:orderId/assign', async (c) => {
   const a=c.get('actor');if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const partnerId=str(b.deliveryPartnerId,128);
-  const partner=await c.env.BITEWAY_DB.prepare("SELECT user_id FROM delivery_profiles WHERE user_id=? AND status='approved' AND is_online=1").bind(partnerId).first();
+   const partner=await c.env.BITEWAY_DB.prepare("SELECT user_id FROM delivery_profiles WHERE user_id=? AND status='approved' AND is_online=1 AND latitude IS NOT NULL AND longitude IS NOT NULL AND location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')").bind(partnerId).first();
   if(!partner) return fail(c,409,'Choose an approved online delivery partner.');
   const orderId=c.req.param('orderId');
   const order=await c.env.BITEWAY_DB.prepare("SELECT id,status FROM orders WHERE id=? AND status='ready_for_pickup'").bind(orderId).first();
