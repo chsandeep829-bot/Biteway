@@ -68,7 +68,7 @@ ops.post('/restaurants/apply', async (c) => {
   let b: any; try { b = await c.req.json(); } catch { return fail(c,400,'Invalid JSON.'); }
   const name = str(b.name,120), phone = str(b.phone,24), email = str(b.email,160).toLowerCase();
   const description = str(b.description,1000), fssai = str(b.fssaiNumber,40);
-  const address = str(b.addressLine,300), city = str(b.city,100), state = str(b.state,100), pin = str(b.postalCode,6);
+  const address = str(b.addressLine,300), locality = str(b.locality,120), city = str(b.city,100), state = str(b.state,100), pin = str(b.postalCode,6);
   const latitude = b.latitude == null ? null : Number(b.latitude), longitude = b.longitude == null ? null : Number(b.longitude);
   if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return fail(c,400,'Restaurant map coordinates are invalid.');
   const cuisines = Array.isArray(b.cuisineTypes) ? b.cuisineTypes.slice(0,10).map((x:unknown)=>str(x,40)).filter(Boolean) : [];
@@ -79,8 +79,8 @@ ops.post('/restaurants/apply', async (c) => {
   await c.env.BITEWAY_DB.batch([
     c.env.BITEWAY_DB.prepare("INSERT INTO restaurants (id,owner_user_id,name,slug,description,phone_e164,email,fssai_number,status,cuisine_types) VALUES (?,?,?,?,?,?,?,?,'pending',?)")
       .bind(id,a.id,name,slug,description,phone,email || a.email,fssai || null,JSON.stringify(cuisines)),
-    c.env.BITEWAY_DB.prepare('INSERT INTO restaurant_locations (id,restaurant_id,address_line,city,state,postal_code,latitude,longitude) VALUES (?,?,?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(),id,address,city,state,pin,latitude,longitude),
+    c.env.BITEWAY_DB.prepare('INSERT INTO restaurant_locations (id,restaurant_id,address_line,locality,city,state,postal_code,latitude,longitude) VALUES (?,?,?,?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),id,address,locality || null,city,state,pin,latitude,longitude),
     c.env.BITEWAY_DB.prepare("UPDATE users SET role='restaurant_owner' WHERE id=? AND role='customer'").bind(a.id),
   ]);
   return c.json({ submitted:true, restaurantId:id, status:'pending' },201);
