@@ -10,7 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geolocator_android/geolocator_android.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'location_picker.dart';
-import '../../../packages/shared_widgets/lib/shared_widgets.dart';
+import 'package:biteway_shared_widgets/biteway_shared_widgets.dart';
 
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
