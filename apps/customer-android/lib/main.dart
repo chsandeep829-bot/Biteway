@@ -76,7 +76,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   static const api = 'https://customer.s-d.us.ci/api/v1';
   static const firebaseKey = 'AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg';
   static const storage = FlutterSecureStorage();
-  String? token, email, selectedRestaurant;
+  String? token, email, selectedRestaurant, selectedAddressId;
   String notice = '';
   bool loading = false, verified = false, guestMode = false, loginPasswordVisible = false;
   List restaurants = [], categories = [], orders = [], addresses = [];
@@ -170,7 +170,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 
   Future<void> loadAccount() async {
     final a=await request('/addresses'),o=await request('/orders');
-    addresses=a['items']??[];orders=o['items']??[];
+    addresses=a['items']??[];orders=o['items']??[];if(addresses.isNotEmpty&&(selectedAddressId==null||!addresses.any((x)=>x['id']==selectedAddressId)))selectedAddressId=(addresses.firstWhere((x)=>x['isDefault']==true,orElse:()=>addresses.first))['id'];
     trackingTimer?.cancel();trackingTimer=Timer.periodic(const Duration(seconds:20),(_)async{if(token==null)return;try{final latest=await request('/orders');if(mounted)setState(()=>orders=latest['items']??[]);}catch(_){}});
     if(addresses.isEmpty && verified){Future.delayed(const Duration(milliseconds:900),(){if(mounted && verified && addresses.isEmpty)showAddressSetup();});}
   }
@@ -229,7 +229,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     if(token==null)throw Exception('Sign in before placing an order.');
     if(addresses.isEmpty)throw Exception('Add a delivery address first.');
     if(selectedRestaurant==null)throw Exception('Choose items from one restaurant.');
-    final d=await request('/orders',method:'POST',body:{'addressId':addresses.first['id'],'paymentMethod':'cash_on_delivery','items':cart.entries.map((e)=>{'menuItemId':e.key,'quantity':e.value['quantity']}).toList()});
+    final d=await request('/orders',method:'POST',body:{'addressId':selectedAddressId??addresses.first['id'],'paymentMethod':'cash_on_delivery','items':cart.entries.map((e)=>{'menuItemId':e.key,'quantity':e.value['quantity']}).toList()});
     cart.clear();orders=[d['order'],...orders];setState(()=>notice='Order #${d['order']['orderNumber']} placed successfully.');
   }
   Future<void> cancelOrder(String id) async {
@@ -255,7 +255,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       if(addresses.isEmpty)...[
         const Text('Detect your current location and confirm the pin on the map.'),
         FilledButton.icon(onPressed:showAddressSetup,icon:const Icon(Icons.my_location),label:const Text('Choose delivery location')),
-      ]else Text('${addresses.first['addressLine']}, ${addresses.first['city']} · ${addresses.first['postalCode']}'),
+      ]else DropdownButtonFormField<String>(value:selectedAddressId,decoration:const InputDecoration(labelText:'Choose delivery address',border:OutlineInputBorder()),items:[for(final a in addresses)DropdownMenuItem<String>(value:a['id'],child:Text('${a['label']} · ${a['addressLine']}, ${a['city']}',maxLines:2,overflow:TextOverflow.ellipsis))],onChanged:(value)=>setState(()=>selectedAddressId=value)),
       const SizedBox(height:12),const Text('Payment: Cash on delivery'),
       FilledButton(onPressed:()async{try{await placeOrder();if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Place order')),
     ]))));
