@@ -8,6 +8,7 @@ on:
       - "apps/restaurant-android/**"
       - "apps/delivery-android/**"
       - "apps/admin-android/**"
+      - "packages/**"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
@@ -121,6 +122,39 @@ jobs:
               activity.unlink()
           print('Aligned MainActivity package with application ID: '+app_id)
           print('Configured Firebase plugin and package ID: '+app_id)
+          PY
+      - name: Restore and verify shared package dependencies
+        working-directory: apps/${{ matrix.app.name }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("pubspec.yaml")
+          source = path.read_text()
+          required = {
+              "biteway_shared_models": "../../packages/shared_models",
+              "biteway_shared_services": "../../packages/shared_services",
+              "biteway_shared_widgets": "../../packages/shared_widgets",
+          }
+          for name, local_path in required.items():
+              if f"  {name}:" not in source:
+                  source = source.replace(
+                      "dev_dependencies:",
+                      f"  {name}:\\n    path: {local_path}\\ndev_dependencies:",
+                      1,
+                  )
+          path.write_text(source)
+          PY
+          flutter pub get
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path(".dart_tool/package_config.json").read_text())
+          names = {item["name"] for item in config["packages"]}
+          required = {"biteway_shared_models", "biteway_shared_services", "biteway_shared_widgets"}
+          missing = sorted(required - names)
+          if missing:
+              raise SystemExit("Shared Flutter packages unresolved: " + ", ".join(missing))
+          print("All Biteway shared packages resolved.")
           PY
       - name: Generate distinct Biteway launcher icon
         working-directory: apps/${{ matrix.app.name }}
