@@ -123,39 +123,13 @@ jobs:
           print('Aligned MainActivity package with application ID: '+app_id)
           print('Configured Firebase plugin and package ID: '+app_id)
           PY
-      - name: Restore and verify shared package dependencies
+      - name: Install Flutter dependencies and verify shared source
         working-directory: apps/${{ matrix.app.name }}
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path("pubspec.yaml")
-          source = path.read_text()
-          required = {
-              "biteway_shared_models": "../../packages/shared_models",
-              "biteway_shared_services": "../../packages/shared_services",
-              "biteway_shared_widgets": "../../packages/shared_widgets",
-          }
-          for name, local_path in required.items():
-              if f"  {name}:" not in source:
-                  source = source.replace(
-                      "dev_dependencies:",
-                      f"  {name}:\n    path: {local_path}\ndev_dependencies:",
-                      1,
-                  )
-          path.write_text(source)
-          PY
+          test -f ../../packages/shared_models/lib/shared_models.dart
+          test -f ../../packages/shared_services/lib/shared_services.dart
+          test -f ../../packages/shared_widgets/lib/shared_widgets.dart
           flutter pub get
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          config = json.loads(Path(".dart_tool/package_config.json").read_text())
-          names = {item["name"] for item in config["packages"]}
-          required = {"biteway_shared_models", "biteway_shared_services", "biteway_shared_widgets"}
-          missing = sorted(required - names)
-          if missing:
-              raise SystemExit("Shared Flutter packages unresolved: " + ", ".join(missing))
-          print("All Biteway shared packages resolved.")
-          PY
       - name: Generate distinct Biteway launcher icon
         working-directory: apps/${{ matrix.app.name }}
         run: |
@@ -274,29 +248,6 @@ jobs:
           if actual != expected:
               raise SystemExit(f"Release signing SHA-1 does not match Firebase OAuth SHA-1 (release={actual}, Firebase={expected})")
           print("Release signing SHA-1 matches Firebase Google OAuth configuration.")
-          PY
-      - name: Verify shared packages before analysis
-        working-directory: apps/${{ matrix.app.name }}
-        run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          from urllib.parse import urlparse, unquote
-          config_path = Path(".dart_tool/package_config.json")
-          config = json.loads(config_path.read_text())
-          packages = {item["name"]: item for item in config["packages"]}
-          required = {"biteway_shared_models", "biteway_shared_services", "biteway_shared_widgets"}
-          missing = sorted(required - packages.keys())
-          if missing:
-              raise SystemExit("Shared Flutter packages missing from package_config: " + ", ".join(missing))
-          base = config_path.resolve().parent
-          for name in sorted(required):
-              uri = urlparse(packages[name]["rootUri"])
-              root = Path(unquote(uri.path)) if uri.scheme == "file" else (base / unquote(packages[name]["rootUri"])).resolve()
-              if not root.is_dir() or not (root / "lib").is_dir():
-                  raise SystemExit(f"Shared package {name} has an invalid package root: {root}")
-              print(f"Verified {name}: {root}")
-          print("Shared package roots verified before Flutter analysis.")
           PY
       - name: Analyze Flutter app
         working-directory: apps/${{ matrix.app.name }}
