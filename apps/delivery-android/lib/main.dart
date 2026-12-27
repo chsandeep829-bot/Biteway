@@ -63,6 +63,7 @@ class PremiumHero extends StatelessWidget {
 
 class DeliveryHomePage extends StatefulWidget{const DeliveryHomePage({super.key});@override State<DeliveryHomePage> createState()=>_DeliveryHomePageState();}
 class _DeliveryHomePageState extends State<DeliveryHomePage>{
+ int selectedTab=0;
  static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',storage=FlutterSecureStorage();
  String? token,email;bool verified=false;String notice='';bool busy=false,showPassword=false;Map? profile;List jobs=[];
  StreamSubscription<Position>? locationSubscription;Timer? jobsTimer;Timer? locationHeartbeatTimer;bool sendingLocation=false;
@@ -104,12 +105,39 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  Future<void> _sendPosition(Position position)async{if(sendingLocation||token==null||profile?['isOnline']!=true)return;sendingLocation=true;try{await request('/ops/delivery/location',method:'POST',body:{'latitude':position.latitude,'longitude':position.longitude});}catch(_){}finally{sendingLocation=false;}}
  Future<void> online(bool value)async{if(value){if(!await Geolocator.isLocationServiceEnabled())throw Exception('Turn on device location before going online.');var permission=await Geolocator.checkPermission();if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)throw Exception('Allow location permission before going online so customers can track their delivery.');}await request('/ops/delivery/online',method:'POST',body:{'online':value});if(!value){await locationSubscription?.cancel();locationSubscription=null;locationHeartbeatTimer?.cancel();locationHeartbeatTimer=null;}await refresh();}
  Future<void> openNavigation(Map job)async{final isDrop=job['status']=='picked_up';final lat=isDrop?job['dropLatitude']:job['pickupLatitude'];final lon=isDrop?job['dropLongitude']:job['pickupLongitude'];if(lat==null||lon==null)throw Exception('This delivery has no saved map pin yet.');final url=Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=driving');if(!await launchUrl(url,mode:LaunchMode.externalApplication))throw Exception('Could not open navigation.');}
+Widget _buildTabPage(int index) {
+ switch(index) {
+ case 1: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Earnings',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  const Card(child:Padding(padding:EdgeInsets.all(20),child:Column(children:[Icon(Icons.account_balance_wallet_outlined,size:46),SizedBox(height:10),Text('Payout tracking is not enabled yet',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),SizedBox(height:6),Text('Biteway currently tracks delivery status and COD orders. Partner payout rules must be configured before showing earnings.',textAlign:TextAlign.center)]))),
+ ]);
+ case 2: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Delivery map',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  if(jobs.isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('Assigned delivery map pins will appear here.')),
+  for(final j in jobs) if(j['pickupLatitude']!=null&&j['pickupLongitude']!=null&&j['dropLatitude']!=null&&j['dropLongitude']!=null) Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   Text('Order #${j['orderNumber']} · ${j['status']}'),
+   BitewayTrackingMap(height:250,points:[BitewayMapPoint(latitude:double.parse('${j['pickupLatitude']}'),longitude:double.parse('${j['pickupLongitude']}'),color:'#11A6A0',label:'Pickup'),BitewayMapPoint(latitude:double.parse('${j['dropLatitude']}'),longitude:double.parse('${j['dropLongitude']}'),color:'#FFB52E',label:'Customer'),if(j['deliveryLatitude']!=null&&j['deliveryLongitude']!=null)BitewayMapPoint(latitude:double.parse('${j['deliveryLatitude']}'),longitude:double.parse('${j['deliveryLongitude']}'),color:'#FF5B45',label:'Your location')]),
+   OutlinedButton.icon(onPressed:()=>run(()=>openNavigation(j)),icon:const Icon(Icons.navigation),label:const Text('Navigate')),
+  ]))),
+ ]);
+ case 3: return ListView(padding:const EdgeInsets.all(18),children:[
+  const PremiumHero(accent:Color(0xFFFFB52E),icon:Icons.local_offer_rounded,title:'Partner bonuses',subtitle:'Extra campaigns and incentives.'),
+  const Card(child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.stars_outlined,size:46),SizedBox(height:10),Text('No active bonus campaigns',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),SizedBox(height:6),Text('Biteway bonus campaigns will appear here after payout and incentive rules are configured.',textAlign:TextAlign.center)]))),
+ ]);
+ default: return ListView(padding:const EdgeInsets.all(18),children:[
+  const Text('Delivery profile',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  if(profile!=null) Card(child:ListTile(leading:const Icon(Icons.delivery_dining),title:Text(profile!['fullName']??'Delivery partner'),subtitle:Text('${profile!['vehicleType']} · ${profile!['vehicleNumber']??''} · ${profile!['status']}'))),
+  if(profile?['isOnline']==true) const ListTile(leading:Icon(Icons.circle,color:Colors.green),title:Text('You are online'),subtitle:Text('Live location sharing is active while the app is online.')),
+  if(profile?['isOnline']!=true) const ListTile(leading:Icon(Icons.circle,color:Colors.grey),title:Text('You are offline')),
+ ]);
+ }
+}
  @override void dispose(){locationSubscription?.cancel();jobsTimer?.cancel();locationHeartbeatTimer?.cancel();super.dispose();}
  Future<void> updateJob(String id,String status)async{await request('/ops/delivery/jobs/$id/status',method:'POST',body:{'status':status});await refresh();}
  void loginDialog(){showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('Delivery partner sign in'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:emailC,decoration:const InputDecoration(labelText:'Email')),TextField(controller:passwordC,obscureText:true,decoration:const InputDecoration(labelText:'Password'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),TextButton(onPressed:()async{try{await authenticate(true);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Register')),FilledButton(onPressed:()async{try{await authenticate(false);if(ctx.mounted)Navigator.pop(ctx);}catch(e){setState(()=>notice=e.toString());}},child:const Text('Sign in'))]));}
  Widget input(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:6),child:TextField(controller:c,keyboardType:label.toLowerCase().contains('email')?TextInputType.emailAddress:TextInputType.text,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.email],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.email_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY DELIVERY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:1.5)),actions:[if(token==null)IconButton(onPressed:loginDialog,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{locationSubscription?.cancel();locationSubscription=null;locationHeartbeatTimer?.cancel();locationHeartbeatTimer=null;if(profile?['isOnline']==true){try{await request('/ops/delivery/online',method:'POST',body:{'online':false});}catch(_){}}token=null;verified=false;profile=null;jobs=[];await storage.delete(key:'biteway_delivery_token');setState((){});},icon:const Icon(Icons.logout))]),
- body:ListView(padding:const EdgeInsets.all(18),children:[
+ body:IndexedStack(index:selectedTab,children:[ListView(padding:const EdgeInsets.all(18),children:[
  const PremiumHero(accent:Color(0xFFFFB52E),icon:Icons.delivery_dining_rounded,title:'Ride. Deliver. Earn.',subtitle:'Every delivery moves you forward.'),const Text('Ready when you are.',style:TextStyle(fontSize:30,fontWeight:FontWeight.bold)),const Text('Your delivery partner workspace.',style:TextStyle(color:Colors.white60)),
  if(notice.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:Text(notice,style:const TextStyle(color:Color(0xFFFF9A70)))),
  if(token==null||!verified)Card(color:const Color(0xFF202B3A),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.delivery_dining_rounded,size:72,color:Color(0xFFFFB52E)),const SizedBox(height:14),const Text('Welcome to Biteway Delivery',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in or create an account to join the Biteway delivery network.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),input('Email address',emailC),input('Password',passwordC,secret:true),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>run(resetPassword),child:const Text('Forgot password?'))),FilledButton(onPressed:busy?null:()=>run(()=>authenticate(false)),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>run(signInWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google')),TextButton(onPressed:busy?null:()=>run(()=>authenticate(true)),child:const Text('Create account'))])))
@@ -136,5 +164,6 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  ])
  ])))
  ],
- ]));
+ ]),_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
+ bottomNavigationBar:(token != null && verified)?NavigationBar(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),destinations:[NavigationDestination(icon:Icon(Icons.delivery_dining),label:'Jobs'),NavigationDestination(icon:Icon(Icons.payments),label:'Earnings'),NavigationDestination(icon:Icon(Icons.map),label:'Map'),NavigationDestination(icon:Icon(Icons.local_offer),label:'Offers'),NavigationDestination(icon:Icon(Icons.person),label:'Profile')]) : null);
 }
