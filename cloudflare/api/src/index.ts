@@ -408,7 +408,7 @@ app.post('/api/v1/offers/validate', async (c) => {
   if((rows.results||[]).length!==ids.length||(rows.results||[]).some((x:any)=>x.restaurant_id!==restaurantId||!x.is_available)) return jsonError(c,409,'Cart items changed or are unavailable.');
   const subtotal=(rows.results||[]).reduce((sum:number,x:any)=>sum+Number(x.price_paise)*Number(quantities.get(String(x.id))),0);
   const checked=await findEligibleOffer(c.env.BITEWAY_DB,code,auth.user.id,restaurantId,subtotal);
-  if('error' in checked) return jsonError(c,409,checked.error);
+  if('error' in checked && checked.error) return jsonError(c,409,checked.error);
   return c.json({valid:true,code:checked.offer.code,title:checked.offer.title,subtotalPaise:subtotal,discountPaise:checked.discountPaise,totalPaise:subtotal-checked.discountPaise});
 });
 
