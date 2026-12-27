@@ -89,7 +89,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     final response = await (method == 'GET'
       ? http.get(uri, headers: headers)
       : method == 'DELETE' ? http.delete(uri, headers: headers)
-      : http.post(uri, headers: headers, body: jsonEncode(body ?? {})));
+      : http.post(uri, headers: headers, body: jsonEncode(body ?? {}))).timeout(const Duration(seconds: 25));
     final data = jsonDecode(response.body) as Map<String,dynamic>;
     if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(data['error'] ?? 'Request failed');
     return data;
