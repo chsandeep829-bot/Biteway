@@ -67,10 +67,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   static const storage = FlutterSecureStorage();
   String? token, email, selectedRestaurant;
   String notice = '';
-  bool loading = false, verified = false;
+  bool loading = false, verified = false, guestMode = false, loginPasswordVisible = false;
   List restaurants = [], categories = [], orders = [], addresses = [];
   final Map<String, Map<String, dynamic>> cart = {};
-  final search = TextEditingController(), pin = TextEditingController();
+  final search = TextEditingController(), pin = TextEditingController(), loginEmail = TextEditingController(), loginPassword = TextEditingController();
   final recipient = TextEditingController(), phone = TextEditingController(), line = TextEditingController(), city = TextEditingController(), state = TextEditingController(text: 'Andhra Pradesh');
 
   Future<Map<String,dynamic>> request(String path, {String method='GET', Map<String,dynamic>? body, bool auth=true}) async {
@@ -194,18 +194,55 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar:AppBar(title:const Text('BITEWAY',style:TextStyle(color:BitewayApp.orange,fontWeight:FontWeight.w900,letterSpacing:2)),actions:[if(token==null)IconButton(onPressed:showAuth,icon:const Icon(Icons.person_outline))else IconButton(onPressed:()async{token=null;verified=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout))]),
-    body:!verified?Center(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Card(color:const Color(0xFF222735),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(26),side:const BorderSide(color:Color(0xFF343434))),child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize:MainAxisSize.min,children:[const PremiumHero(accent:Color(0xFFFF5B45),icon:Icons.ramen_dining_rounded,title:'Welcome to Biteway',subtitle:'Discover your next favourite meal.'),const SizedBox(height:18),const Text('A delicious day starts here.',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Discover local favourites and enjoy every bite.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:22),if(notice.isNotEmpty)Text(notice,textAlign:TextAlign.center,style:const TextStyle(color:BitewayApp.orange)),SizedBox(width:double.infinity,child:FilledButton(onPressed:showAuth,child:const Text('Sign in or create account')))]))))))):ListView(padding:const EdgeInsets.all(18),children:[
-      const PremiumHero(accent:Color(0xFFFF5B45),icon:Icons.ramen_dining_rounded,title:'Made fresh. Delivered happy.',subtitle:'A little joy in every bite.'),const Text('Good food. Good mood.',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(email??'Discover meals around your delivery location.',style:const TextStyle(color:Colors.white60)),
-      if(notice.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(notice,style:const TextStyle(color:BitewayApp.orange))),
-      TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search restaurants or cuisine',filled:true),onSubmitted:(_)=>loadRestaurants()),
-      TextField(controller:pin,decoration:const InputDecoration(prefixIcon:Icon(Icons.location_on_outlined),hintText:'City or 6-digit PIN')),
-      Align(alignment:Alignment.centerRight,child:TextButton(onPressed:loadRestaurants,child:const Text('Find food'))),
-      const SizedBox(height:12),const Text('Restaurants near you',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
-      if(loading)const Center(child:CircularProgressIndicator()),
-      for(final r in restaurants) Card(color:const Color(0xFF222735),child:ListTile(leading:const CircleAvatar(child:Icon(Icons.restaurant)),title:Text(r['name']),subtitle:Text('${r['city']} · ${(r['cuisineTypes'] as List).join(' · ')}'),trailing:const Icon(Icons.chevron_right),onTap:()=>openMenu(r))),
-      const SizedBox(height:18),Card(color:const Color(0xFF202020),child:ListTile(title:Text('Cart · ₹${(subtotal/100).toStringAsFixed(2)}'),subtitle:Text('${cart.length} item types · COD'),trailing:FilledButton(onPressed:cart.isEmpty?null:showCheckout,child:const Text('Checkout')))),
-      if(token!=null)...[const SizedBox(height:16),const Text('Your orders',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),for(final o in orders)ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text(o['status']),trailing:Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}'))]
+    backgroundColor:const Color(0xFFF7F7F5),
+    appBar:AppBar(backgroundColor:const Color(0xFFF7F7F5),foregroundColor:const Color(0xFF171923),elevation:0,title:const Text('♡  BITEWAY',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:.4)),actions:[
+      if(token!=null)IconButton(onPressed:()async{token=null;verified=false;guestMode=false;email=null;await storage.delete(key:'biteway_id_token');setState((){});},icon:const Icon(Icons.logout)),
+      if(guestMode&&!verified)TextButton(onPressed:showAuth,child:const Text('Sign in'))
     ]),
+    body:!verified&&!guestMode
+      ?SafeArea(child:LayoutBuilder(builder:(context,box)=>SingleChildScrollView(child:Column(children:[
+        SizedBox(height:box.maxHeight*.40,child:Stack(fit:StackFit.expand,children:[
+          Image.network('https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=1200&auto=format&fit=crop',fit:BoxFit.cover,
+            errorBuilder:(c,e,s)=>Container(color:const Color(0xFF4A3025),child:const Icon(Icons.restaurant,size:90,color:Colors.white))),
+          Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Color(0x99000000),Colors.transparent,Color(0x33000000)]))),
+          const Positioned(left:24,top:22,child:Text('♡  BITEWAY',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.w900)))
+        ])),
+        Transform.translate(offset:const Offset(0,-28),child:Container(width:double.infinity,constraints:const BoxConstraints(maxWidth:520),padding:const EdgeInsets.fromLTRB(26,30,26,28),
+          decoration:const BoxDecoration(color:Colors.white,borderRadius:BorderRadius.vertical(top:Radius.circular(34))),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            const Text('Order your favorite food',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF171923),fontSize:25,fontWeight:FontWeight.w800)),
+            const SizedBox(height:7),const Text('Get fresh, hot meals delivered in minutes',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF777B84),fontSize:15)),
+            const SizedBox(height:24),
+            if(notice.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:12),child:Text(notice,textAlign:TextAlign.center,style:const TextStyle(color:BitewayApp.orange))),
+            OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFF202431),minimumSize:const Size.fromHeight(54),side:const BorderSide(color:Color(0xFFD8DADF)),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),
+              onPressed:loading?null:()async{try{await signInWithGoogle();}catch(e){if(mounted)setState(()=>notice=e.toString());}},
+              icon:const Icon(Icons.g_mobiledata,size:30,color:Color(0xFF4285F4)),label:const Text('Continue with Google',style:TextStyle(fontWeight:FontWeight.w700,fontSize:16))),
+            const SizedBox(height:18),const Row(children:[Expanded(child:Divider(color:Color(0xFFE0E1E4))),Padding(padding:EdgeInsets.symmetric(horizontal:12),child:Text('or sign in with email',style:TextStyle(color:Color(0xFF858993)))),Expanded(child:Divider(color:Color(0xFFE0E1E4)))]),
+            const SizedBox(height:16),
+            TextField(controller:loginEmail,keyboardType:TextInputType.emailAddress,autofillHints:const [AutofillHints.email],decoration:InputDecoration(hintText:'Email address',prefixIcon:const Icon(Icons.mail_outline),filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFD8DADF))),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFD8DADF))))),
+            const SizedBox(height:12),
+            TextField(controller:loginPassword,obscureText:!loginPasswordVisible,autofillHints:const [AutofillHints.password],decoration:InputDecoration(hintText:'Password',prefixIcon:const Icon(Icons.lock_outline),suffixIcon:TextButton(onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),child:Text(loginPasswordVisible?'Hide':'Show')),filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFD8DADF))),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFD8DADF))))),
+            const SizedBox(height:4),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()async{try{await sendPasswordReset(loginEmail.text);}catch(e){if(mounted)setState(()=>notice=e.toString());}},child:const Text('Forgot password?',style:TextStyle(color:Color(0xFF5D626E))))),
+            SizedBox(height:54,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:BitewayApp.orange,foregroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))),onPressed:loading?null:()async{try{await authenticate(register:false,emailValue:loginEmail.text.trim(),password:loginPassword.text);}catch(e){if(mounted)setState(()=>notice=e.toString());}},child:const Text('Sign In  →',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)))),
+            const SizedBox(height:16),Center(child:Wrap(alignment:WrapAlignment.center,children:[const Text("Don't have an account? ",style:TextStyle(color:Color(0xFF666B75))),TextButton(onPressed:loading?null:()async{try{await authenticate(register:true,emailValue:loginEmail.text.trim(),password:loginPassword.text);}catch(e){if(mounted)setState(()=>notice=e.toString());}},style:TextButton.styleFrom(padding:EdgeInsets.zero),child:const Text('Sign up',style:TextStyle(color:BitewayApp.orange,fontWeight:FontWeight.bold)))])),
+            Center(child:TextButton(onPressed:()async{setState(()=>guestMode=true);await loadRestaurants();},child:const Text('Browse as Guest',style:TextStyle(color:Color(0xFF242936),fontWeight:FontWeight.w700)))),
+            const SizedBox(height:10),const Text('By continuing, you agree to our Terms of Service & Privacy Policy',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF92959C),fontSize:11))
+          ])
+        ))
+      ]))))
+      :ListView(padding:const EdgeInsets.all(18),children:[
+        if(guestMode&&!verified)Align(alignment:Alignment.centerRight,child:TextButton(onPressed:showAuth,child:const Text('Sign in'))),
+        const Text('Good food. Good mood.',style:TextStyle(color:Color(0xFF171923),fontSize:28,fontWeight:FontWeight.bold)),
+        Text(email??'Discover meals around your delivery location.',style:const TextStyle(color:Color(0xFF777B84))),
+        if(notice.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Text(notice,style:const TextStyle(color:BitewayApp.orange))),
+        TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search restaurants or cuisine',filled:true),onSubmitted:(_)=>loadRestaurants()),
+        TextField(controller:pin,decoration:const InputDecoration(prefixIcon:Icon(Icons.location_on_outlined),hintText:'City or 6-digit PIN')),
+        Align(alignment:Alignment.centerRight,child:TextButton(onPressed:loadRestaurants,child:const Text('Find food'))),
+        const SizedBox(height:12),const Text('Restaurants near you',style:TextStyle(color:Color(0xFF171923),fontSize:21,fontWeight:FontWeight.bold)),
+        if(loading)const Center(child:CircularProgressIndicator()),
+        for(final r in restaurants)Card(color:Colors.white,child:ListTile(leading:const CircleAvatar(child:Icon(Icons.restaurant)),title:Text(r['name'],style:const TextStyle(color:Color(0xFF171923))),subtitle:Text('${r['city']} · ${(r['cuisineTypes'] as List).join(' · ')}'),trailing:const Icon(Icons.chevron_right),onTap:()=>openMenu(r))),
+        const SizedBox(height:18),Card(color:Colors.white,child:ListTile(title:Text('Cart · ₹${(subtotal/100).toStringAsFixed(2)}',style:const TextStyle(color:Color(0xFF171923))),subtitle:Text('${cart.length} item types · COD'),trailing:FilledButton(onPressed:cart.isEmpty?null:showCheckout,child:const Text('Checkout')))),
+        if(token!=null)...[const SizedBox(height:16),const Text('Your orders',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),for(final o in orders)ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text(o['status']),trailing:Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}'))]
+      ])
   );
 }
