@@ -197,8 +197,15 @@ Widget _buildTabPage(int index) {
  default: return ListView(padding:const EdgeInsets.all(18),children:[
   const Text('Delivery profile',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
   if(profile!=null) Card(child:ListTile(leading:const Icon(Icons.delivery_dining),title:Text(profile!['fullName']??'Delivery partner'),subtitle:Text('${profile!['vehicleType']} · ${profile!['vehicleNumber']??''} · ${profile!['status']}'))),
-  if(profile?['isOnline']==true) const ListTile(leading:Icon(Icons.circle,color:Colors.green),title:Text('You are online'),subtitle:Text('Live location sharing is active while the app is online.')),
-  if(profile?['isOnline']!=true) const ListTile(leading:Icon(Icons.circle,color:Colors.grey),title:Text('You are offline')),
+  if(profile!=null) SwitchListTile(
+    contentPadding:EdgeInsets.zero,
+    title:Text(profile!['isOnline']==true?'You are online':'You are offline'),
+    subtitle:Text(profile!['status']=='approved'
+      ?(profile!['isOnline']==true?'You can receive an automatic order assignment.':'Go online to receive nearby delivery orders.')
+      :'Online availability unlocks after admin approval.'),
+    value:profile!['isOnline']==true,
+    onChanged:profile!['status']=='approved'&&!busy?(value)=>run(()=>online(value)):null,
+  ),
  ]);
  }
 }
