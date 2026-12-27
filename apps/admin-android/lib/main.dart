@@ -5,9 +5,17 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+bool bitewayFirebaseReady = false;
+String? bitewayFirebaseStartupError;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  try {
+    await Firebase.initializeApp();
+    bitewayFirebaseReady = true;
+  } catch (error) {
+    bitewayFirebaseStartupError = error.toString();
+  }
   runApp(const App());
 }
 class App extends StatelessWidget{const App({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Admin',theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101426),useMaterial3:true,splashFactory:InkRipple.splashFactory,splashColor:Color(0xFF7185FF).withOpacity(.24),highlightColor:Color(0xFF7185FF).withOpacity(.10)).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF7185FF),brightness:Brightness.dark)),home:const Home());}
@@ -83,7 +91,14 @@ class _HomeState extends State<Home>{
   await refresh();
  }
  Future<void> refresh()async{final a=await api('/admin/overview'),b=await api('/admin/restaurants'),c=await api('/admin/delivery'),d=await api('/admin/orders');overview=a;restaurants=b['items']??[];partners=c['items']??[];orders=d['items']??[];if(mounted)setState((){});}
- Future<void> restore()async{token=await store.read(key:'bw_admin_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_admin_token');}}if(mounted)setState((){});}
+ Future<void> restore() async {
+  try {
+    token=await store.read(key:'bw_admin_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_admin_token');}}if(mounted)setState((){});
+  } catch (error) {
+    if (mounted) setState(() => message = 'Startup recovery: $error');
+  }
+  if (mounted) setState(() {});
+}
  @override void initState(){super.initState();restore();}
  Future<void> act(Future<void> Function() fn)async{setState(() { busy=true; message=''; });try{await fn();if(message.isEmpty)message='Updated.';}catch(e){message=e.toString().replaceFirst('Exception: ','');}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
