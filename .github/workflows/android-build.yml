@@ -281,13 +281,22 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          config = json.loads(Path(".dart_tool/package_config.json").read_text())
-          names = {item["name"] for item in config["packages"]}
+          from urllib.parse import urlparse, unquote
+          config_path = Path(".dart_tool/package_config.json")
+          config = json.loads(config_path.read_text())
+          packages = {item["name"]: item for item in config["packages"]}
           required = {"biteway_shared_models", "biteway_shared_services", "biteway_shared_widgets"}
-          missing = sorted(required - names)
+          missing = sorted(required - packages.keys())
           if missing:
-              raise SystemExit("Shared Flutter packages unresolved before analysis: " + ", ".join(missing))
-          print("Shared package configuration retained for Flutter analysis.")
+              raise SystemExit("Shared Flutter packages missing from package_config: " + ", ".join(missing))
+          base = config_path.resolve().parent
+          for name in sorted(required):
+              uri = urlparse(packages[name]["rootUri"])
+              root = Path(unquote(uri.path)) if uri.scheme == "file" else (base / unquote(packages[name]["rootUri"])).resolve()
+              if not root.is_dir() or not (root / "lib").is_dir():
+                  raise SystemExit(f"Shared package {name} has an invalid package root: {root}")
+              print(f"Verified {name}: {root}")
+          print("Shared package roots verified before Flutter analysis.")
           PY
       - name: Analyze Flutter app
         working-directory: apps/${{ matrix.app.name }}
