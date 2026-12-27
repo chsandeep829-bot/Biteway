@@ -172,8 +172,8 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   if(mounted)setState((){});
  }
  int _samePickupCount(Map job){
-  final key='${job['pickupAddress']??''}|${job['pickupCity']??''}';
-  return jobs.where((x)=>'${x['pickupAddress']??''}|${x['pickupCity']??''}'==key&&x['status']!='delivered'&&x['status']!='cancelled'&&x['status']!='rejected').length;
+  final restaurantId=job['restaurantId'];
+  return jobs.where((x)=>x['restaurantId']==restaurantId&&restaurantId!=null&&x['status']!='delivered'&&x['status']!='cancelled'&&x['status']!='rejected').length;
  }
  Future<void> run(Future<void> Function() fn)async{setState(()=>busy=true);try{await fn();setState(()=>notice='Updated successfully.');}catch(e){setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> apply()async{await request('/ops/delivery/apply',method:'POST',body:{'fullName':name.text.trim(),'phone':phone.text.trim(),'vehicleType':vehicle,'vehicleNumber':vehicleNo.text.trim()});await refresh();}
