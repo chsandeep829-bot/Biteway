@@ -233,6 +233,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     try { final r=await http.get(Uri.parse('$api/offers'),headers:{'Authorization':'Bearer $token'}); if(r.statusCode==200){final d=jsonDecode(r.body);if(mounted)setState(()=>offers=d['items']??[]);} } catch (_) {}
   }
   Future<void> applyOffer() async {
+    if(mounted)setState((){offerDiscountPaise=0;offerMessage='Checking coupon…';});
     if(token==null)throw Exception('Sign in to apply a coupon.');
     if(selectedRestaurant==null||cart.isEmpty)throw Exception('Add items from a restaurant first.');
     final d=await request('/offers/validate',method:'POST',body:{'code':offerCode.text.trim(),'restaurantId':selectedRestaurant,'items':cart.entries.map((e)=>{'menuItemId':e.key,'quantity':e.value['quantity']}).toList()});
