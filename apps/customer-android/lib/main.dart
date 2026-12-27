@@ -80,7 +80,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   String? token, email, selectedRestaurant, selectedAddressId;
   String notice = '';
   bool loading = false, verified = false, guestMode = false, loginPasswordVisible = false;
-  List restaurants = [], categories = [], orders = [], addresses = [], offers = [];\n  final offerCode = TextEditingController();\n  String offerMessage = '';\n  int offerDiscountPaise = 0;
+  List restaurants = [], categories = [], orders = [], addresses = [], offers = [];
+  final offerCode = TextEditingController();
+  String offerMessage = '';
+  int offerDiscountPaise = 0;
   final Map<String, Map<String, dynamic>> cart = {};
   final search = TextEditingController(), pin = TextEditingController(), loginEmail = TextEditingController(), loginPassword = TextEditingController();
   final recipient = TextEditingController(), phone = TextEditingController(), line = TextEditingController(), locality = TextEditingController(), city = TextEditingController(), state = TextEditingController(text: 'Andhra Pradesh');
