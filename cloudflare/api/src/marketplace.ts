@@ -43,7 +43,7 @@ async function actor(c: any) {
       user = { ...user, role: 'admin' };
     }
     if (user.status !== 'active') return null;
-    return { id: String(user.id), role: String(user.role), email: String(user.email) };
+    return { id: String(user.id), role: String(user.role), email: verifiedEmail };
   } catch { return null; }
 }
 ops.use('*', async (c, next) => {
