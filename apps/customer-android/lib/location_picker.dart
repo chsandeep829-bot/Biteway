@@ -114,6 +114,7 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
   }
 
   Future<void> _select(LatLng point) async {
+    _map?.animateCamera(CameraUpdate.newLatLngZoom(point, 17));
     setState(() {
       _point = point;
       _message = 'Getting address…';
