@@ -80,7 +80,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   String? token, email, selectedRestaurant, selectedAddressId;
   String notice = '';
   bool loading = false, verified = false, guestMode = false, loginPasswordVisible = false;
-  List restaurants = [], categories = [], orders = [], addresses = [];
+  List restaurants = [], categories = [], orders = [], addresses = [], offers = [];\n  final offerCode = TextEditingController();\n  String offerMessage = '';\n  int offerDiscountPaise = 0;
   final Map<String, Map<String, dynamic>> cart = {};
   final search = TextEditingController(), pin = TextEditingController(), loginEmail = TextEditingController(), loginPassword = TextEditingController();
   final recipient = TextEditingController(), phone = TextEditingController(), line = TextEditingController(), locality = TextEditingController(), city = TextEditingController(), state = TextEditingController(text: 'Andhra Pradesh');
@@ -101,7 +101,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
 
   @override
-  void initState() { super.initState(); _restore(); }
+  void initState() { super.initState(); _restore(); loadOffers(); }
   Future<void> _restore() async {
     try {
       final saved = await storage.read(key:'biteway_id_token');
@@ -226,12 +226,21 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       TextField(controller:pin,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'6-digit PIN code',counterText:'')),
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()async{try{await saveAddress();if(ctx.mounted)Navigator.pop(ctx);}catch(e){if(mounted)setState(()=>notice=e.toString());}},child:const Text('Save address'))]));
   }
+  Future<void> loadOffers() async {
+    try { final r=await http.get(Uri.parse('$api/offers'),headers:{'Authorization':'Bearer $token'}); if(r.statusCode==200){final d=jsonDecode(r.body);if(mounted)setState(()=>offers=d['items']??[]);} } catch (_) {}
+  }
+  Future<void> applyOffer() async {
+    if(token==null)throw Exception('Sign in to apply a coupon.');
+    if(selectedRestaurant==null||cart.isEmpty)throw Exception('Add items from a restaurant first.');
+    final d=await request('/offers/validate',method:'POST',body:{'code':offerCode.text.trim(),'restaurantId':selectedRestaurant,'items':cart.entries.map((e)=>{'menuItemId':e.key,'quantity':e.value['quantity']}).toList()});
+    if(mounted)setState((){offerDiscountPaise=d['discountPaise']??0;offerMessage='${d['title']} applied · save ₹${(offerDiscountPaise/100).toStringAsFixed(2)}';});
+  }
   Future<void> placeOrder() async {
     if(token==null)throw Exception('Sign in before placing an order.');
     if(addresses.isEmpty)throw Exception('Add a delivery address first.');
     if(selectedRestaurant==null)throw Exception('Choose items from one restaurant.');
-    final d=await request('/orders',method:'POST',body:{'addressId':selectedAddressId??addresses.first['id'],'paymentMethod':'cash_on_delivery','items':cart.entries.map((e)=>{'menuItemId':e.key,'quantity':e.value['quantity']}).toList()});
-    cart.clear();orders=[d['order'],...orders];setState(()=>notice='Order #${d['order']['orderNumber']} placed successfully.');
+    final d=await request('/orders',method:'POST',body:{'addressId':selectedAddressId??addresses.first['id'],'paymentMethod':'cash_on_delivery','offerCode':offerDiscountPaise>0?offerCode.text.trim():null,'items':cart.entries.map((e)=>{'menuItemId':e.key,'quantity':e.value['quantity']}).toList()});
+    cart.clear();offerCode.clear();offerDiscountPaise=0;offerMessage='';orders=[d['order'],...orders];setState(()=>notice='Order #${d['order']['orderNumber']} placed successfully.');
   }
   Future<void> cancelOrder(String id) async {
     await request('/orders/$id/cancel',method:'POST');
@@ -252,6 +261,10 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
     showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>Padding(padding:EdgeInsets.fromLTRB(20,20,20,MediaQuery.of(ctx).viewInsets.bottom+20),child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Cart · ₹${(subtotal/100).toStringAsFixed(2)}',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
       for(final e in cart.entries) ListTile(title:Text(e.value['item']['name']),subtitle:Text('Qty: ${e.value['quantity']}')),
+      const Divider(),const Text('Have a coupon?',style:TextStyle(fontWeight:FontWeight.bold)),
+      Row(children:[Expanded(child:TextField(controller:offerCode,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(hintText:'Enter offer code',border:OutlineInputBorder()))),const SizedBox(width:8),OutlinedButton(onPressed:loading?null:()async{try{await applyOffer();if(ctx.mounted)(ctx as Element).markNeedsBuild();}catch(e){setState(()=>offerMessage=e.toString().replaceFirst('Exception: ',''));}},child:const Text('Apply'))]),
+      if(offerMessage.isNotEmpty)Padding(padding:const EdgeInsets.only(top:6),child:Text(offerMessage,style:TextStyle(color:offerDiscountPaise>0?Colors.green:Colors.redAccent))),
+      if(offerDiscountPaise>0)Text('Discount: −₹${(offerDiscountPaise/100).toStringAsFixed(2)}'),
       const Divider(),const Text('Delivery address',style:TextStyle(fontWeight:FontWeight.bold)),
       if(addresses.isEmpty)...[
         const Text('Detect your current location and confirm the pin on the map.'),
@@ -281,8 +294,9 @@ Widget _buildTabPage(int index) {
   ])),
  ]);
  case 3: return ListView(padding:const EdgeInsets.all(18),children:[
-  const PremiumHero(accent:BitewayApp.orange,icon:Icons.local_offer_rounded,title:'Biteway Offers',subtitle:'Deals and savings in one place.'),
-  const Card(color:Colors.white,child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.sell_outlined,size:48,color:BitewayApp.orange),SizedBox(height:12),Text('No active offers right now',style:TextStyle(color:Color(0xFF171923),fontSize:18,fontWeight:FontWeight.bold)),SizedBox(height:6),Text('New verified Biteway deals will appear here when campaigns are launched.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF777B84)))]))),
+  const PremiumHero(accent:BitewayApp.orange,icon:Icons.local_offer_rounded,title:'Biteway Offers',subtitle:'Verified deals and coupon codes.'),
+  if(offers.isEmpty)const Card(color:Colors.white,child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.sell_outlined,size:46,color:BitewayApp.orange),SizedBox(height:10),Text('No active offers right now',style:TextStyle(color:Color(0xFF171923),fontSize:18,fontWeight:FontWeight.bold)),SizedBox(height:6),Text('Check again soon for new Biteway deals.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF777B84)))]))),
+  for(final o in offers)Card(color:Colors.white,child:ListTile(leading:const CircleAvatar(backgroundColor:Color(0xFFFFE8E3),child:Icon(Icons.local_offer,color:BitewayApp.orange)),title:Text(o['title'],style:const TextStyle(color:Color(0xFF171923),fontWeight:FontWeight.bold)),subtitle:Text('${o['description']??''} · Code: ${o['code']}\nMinimum order ₹${(o['minSubtotalPaise']/100).toStringAsFixed(2)}',style:const TextStyle(color:Color(0xFF777B84))),trailing:IconButton(icon:const Icon(Icons.copy,color:BitewayApp.orange),onPressed:(){offerCode.text=o['code'];setState(()=>notice='Coupon ${o['code']} copied into checkout code field.');}))),
  ]);
  default: return ListView(padding:const EdgeInsets.all(18),children:[
   const Text('Your profile',style:TextStyle(fontSize:25,fontWeight:FontWeight.bold,color:Color(0xFF171923))),
@@ -296,7 +310,7 @@ Widget _buildTabPage(int index) {
  }
 }
   @override
-  void dispose(){trackingTimer?.cancel();search.dispose();pin.dispose();loginEmail.dispose();loginPassword.dispose();recipient.dispose();phone.dispose();line.dispose();locality.dispose();city.dispose();state.dispose();super.dispose();}
+  void dispose(){trackingTimer?.cancel();search.dispose();pin.dispose();loginEmail.dispose();loginPassword.dispose();recipient.dispose();phone.dispose();line.dispose();locality.dispose();city.dispose();state.dispose();offerCode.dispose();super.dispose();}
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor:const Color(0xFFF7F7F5),
