@@ -64,7 +64,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  String vehicle='bike';
  Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool auth=true})async{
   final h=<String,String>{'Content-Type':'application/json'};if(auth&&token!=null)h['Authorization']='Bearer $token';
-  final u=Uri.parse('$api$path');final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{})));
+  final u=Uri.parse('$api$path');final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));
   final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;
  }
  @override void initState(){super.initState();restore();}
@@ -79,6 +79,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  }
  Future<void> resetPassword()async{if(emailC.text.trim().isEmpty)throw Exception('Enter your email address first.');final r=await http.post(Uri.https('identitytoolkit.googleapis.com','/v1/accounts:sendOobCode',{'key':key.trim()}),headers:{'Content-Type':'application/json'},body:jsonEncode({'requestType':'PASSWORD_RESET','email':emailC.text.trim()})).timeout(const Duration(seconds:25));if(r.statusCode!=200){final d=jsonDecode(r.body);throw Exception(d['error']?['message']??'Could not send reset link');}notice='If this email is registered, a password reset link has been sent.';}
  Future<void> signInWithGoogle() async {
+  if (!bitewayFirebaseReady) throw Exception('Google sign-in is still starting. Please try again in a moment.');
   final account = await GoogleSignIn(serverClientId: '984887748005-d64mafh9lldem67sec8120660dj3el5u.apps.googleusercontent.com').signIn(); if (account == null) return;
   final googleAuth = await account.authentication;
   final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
