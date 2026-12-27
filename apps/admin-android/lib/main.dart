@@ -57,9 +57,10 @@ class _HomeState extends State<Home>{
  static const store=FlutterSecureStorage();
  String? token;String message='';bool busy=false,showPassword=false;Map overview={};List restaurants=[],partners=[],orders=[];
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
- Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{})));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
+ Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
  static const allowedAdminEmail='chsandeep829@gmail.com';
  Future<void> login()async{
+  if (!bitewayFirebaseReady) throw Exception('Firebase is still starting. Please try again in a moment.');
   final credential=await FirebaseAuth.instance.signInWithEmailAndPassword(email:email.text.trim(),password:password.text);
   final user=credential.user;
   if(user==null)throw Exception('Sign-in failed. Please try again.');
@@ -67,15 +68,18 @@ class _HomeState extends State<Home>{
   if(!user.emailVerified){await FirebaseAuth.instance.signOut();throw Exception('Please verify your email using the link sent to your inbox, then sign in again.');}
   token=await user.getIdToken();
   if(token==null)throw Exception('Could not create a secure session. Please try again.');
-  await store.write(key:'bw_admin_token',value:token);await refresh();
+  await store.write(key:'bw_admin_token',value:token);
+  try { await refresh(); } catch (_) { token=null; await store.delete(key:'bw_admin_token'); await FirebaseAuth.instance.signOut(); rethrow; }
  }
  Future<void> resetPassword()async{
+  if (!bitewayFirebaseReady) throw Exception('Firebase is still starting. Please try again in a moment.');
   final address=email.text.trim();
   if(address.isEmpty)throw Exception('Enter your email address first.');
   await FirebaseAuth.instance.sendPasswordResetEmail(email:address);
   message='If the account is registered, a password reset link has been sent to its inbox.';
  }
  Future<void> loginWithGoogle() async {
+  if (!bitewayFirebaseReady) throw Exception('Firebase is still starting. Please try again in a moment.');
   final account = await GoogleSignIn(serverClientId: '984887748005-d64mafh9lldem67sec8120660dj3el5u.apps.googleusercontent.com').signIn(); if (account == null) return;
   final googleAuth = await account.authentication;
   final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
@@ -89,7 +93,7 @@ class _HomeState extends State<Home>{
   token = await result.user?.getIdToken();
   if (token == null) throw Exception('Google sign-in did not return a Firebase ID token.');
   await store.write(key: 'bw_admin_token', value: token);
-  await refresh();
+  try { await refresh(); } catch (_) { token=null; await store.delete(key:'bw_admin_token'); await FirebaseAuth.instance.signOut(); await GoogleSignIn().signOut(); rethrow; }
  }
  Future<void> refresh()async{final a=await api('/admin/overview'),b=await api('/admin/restaurants'),c=await api('/admin/delivery'),d=await api('/admin/orders');overview=a;restaurants=b['items']??[];partners=c['items']??[];orders=d['items']??[];if(mounted)setState((){});}
  Future<void> restore() async {
@@ -104,12 +108,13 @@ class _HomeState extends State<Home>{
  Future<void> act(Future<void> Function() fn)async{setState(() { busy=true; message=''; });try{await fn();if(message.isEmpty)message='Updated.';}catch(e){message=e.toString().replaceFirst('Exception: ','');}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> decision(String path,String status)async{await api(path,method:'POST',body:{'status':status});await refresh();}
  Widget field(String label,TextEditingController c,{bool secret=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:7),child:TextField(controller:c,keyboardType:secret?TextInputType.text:TextInputType.emailAddress,autofillHints:secret?const [AutofillHints.password]:const [AutofillHints.username],obscureText:secret&&!showPassword,decoration:InputDecoration(labelText:label,prefixIcon:Icon(secret?Icons.lock_outline:Icons.admin_panel_settings_outlined),border:const OutlineInputBorder(),suffixIcon:secret?IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)):null)));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(16),children:[const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.space_dashboard_rounded,title:'Biteway command centre.',subtitle:'A clear view of every operation.'),const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('BITEWAY ADMIN'),actions:[if(token!=null)IconButton(onPressed:busy?null:()=>act(refresh),icon:const Icon(Icons.refresh)),if(token!=null)IconButton(onPressed:()async{token=null;await store.delete(key:'bw_admin_token');await FirebaseAuth.instance.signOut();setState((){});},icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(16),children:[const PremiumHero(accent:Color(0xFF7185FF),icon:Icons.space_dashboard_rounded,title:'Biteway command centre.',subtitle:'A clear view of every operation.'),const Text('Operations control centre',style:TextStyle(fontSize:26)),if(message.isNotEmpty)Text(message),
  if(token==null)...[Card(color:const Color(0xFF202941),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.space_dashboard_rounded,size:68,color:Color(0xFF7185FF)),const SizedBox(height:14),const Text('Welcome back, Admin',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Sign in to manage Biteway operations.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),const SizedBox(height:18),field('Email address',email),field('Password',password,secret:true),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>act(resetPassword),child:const Text('Forgot password?'))),FilledButton(onPressed:busy?null:()=>act(login),child:const Text('Sign in')),OutlinedButton.icon(onPressed:busy?null:()=>act(loginWithGoogle),icon:const Icon(Icons.g_mobiledata),label:const Text('Continue with Google'))])))]
  else...[
  Wrap(children:overview.entries.map((e)=>Chip(label:Text('${e.key}: ${e.value}'))).toList()),
  const Text('Restaurant approvals'),for(final r in restaurants.where((x)=>x['status']=='pending'))ListTile(title:Text(r['name']),subtitle:Text(r['city']),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/restaurants/${r['id']}/decision','rejected')),icon:const Icon(Icons.close))])),
- const Text('Delivery approvals'),for(final p in partners.where((x)=>x['status']=='pending'))ListTile(title:Text(p['fullName']),subtitle:Text(p['phone']),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','rejected')),icon:const Icon(Icons.close))])),
+ const Text('Delivery approvals'),for(final p in partners.where((x)=>x['status']=='pending'))ListTile(title:Text(p['fullName']),subtitle:Text('${p['phone']} · User ID: ${p['userId']}'),trailing:Wrap(children:[IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','approved')),icon:const Icon(Icons.check)),IconButton(onPressed:()=>act(()=>decision('/admin/delivery/${p['userId']}/decision','rejected')),icon:const Icon(Icons.close))])),
+ const Text('Approved online delivery partners'),for(final p in partners.where((x)=>x['status']=='approved'&&x['isOnline']==true))ListTile(title:Text(p['fullName']),subtitle:Text('User ID: ${p['userId']} · Online'),trailing:TextButton(onPressed:()=>setState(()=>partnerId.text=p['userId']),child:const Text('Select'))),
  const Text('Orders'),field('Approved online partner user ID',partnerId),for(final o in orders)ListTile(title:Text('#${o['orderNumber']} · ${o['restaurantName']}'),subtitle:Text(o['status']),trailing:o['status']=='ready_for_pickup'?IconButton(onPressed:()=>act(()async{await api('/admin/orders/${o['id']}/assign',method:'POST',body:{'deliveryPartnerId':partnerId.text});await refresh();}),icon:const Icon(Icons.local_shipping)):null)
  ]]));
 }
