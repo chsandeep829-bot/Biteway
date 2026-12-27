@@ -37,7 +37,7 @@ app.use('*', async (c, next) => {
   const allowed = (c.env.CORS_ORIGINS || '*').split(',').map((v) => v.trim());
   return cors({
     origin: (origin) => allowed.includes('*') ? '*' : (origin && allowed.includes(origin) ? origin : ''),
-    allowMethods: ['GET', 'POST', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
     maxAge: 86400,
   })(c, next);
@@ -467,6 +467,9 @@ app.post('/api/v1/orders/:id/cancel', async (c) => {
     "UPDATE orders SET status = 'cancelled', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND customer_id = ? AND status = 'placed' AND payment_status = 'pending'",
   ).bind(c.req.param('id'), auth.user.id).run();
   if (!result.meta.changes) return jsonError(c, 409, 'This order can no longer be cancelled online. Contact the restaurant for help.');
+  await c.env.BITEWAY_DB.prepare(
+    'INSERT INTO order_events (id, order_id, actor_user_id, event_type, note) VALUES (?, ?, ?, ?, ?)',
+  ).bind(crypto.randomUUID(), c.req.param('id'), auth.user.id, 'customer_cancelled', null).run();
   return c.json({ cancelled: true });
 });
 
