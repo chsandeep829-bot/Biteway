@@ -99,7 +99,7 @@ class _HomeState extends State<Home>{
    const SizedBox(height:12),OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:Colors.white,backgroundColor:const Color(0xFF29384A),side:const BorderSide(color:Color(0xFF405168)),minimumSize:const Size.fromHeight(48)),onPressed:busy?null:()=>act(loginWithGoogle),icon:const Icon(Icons.g_mobiledata,color:Color(0xFF4285F4),size:28),label:const Text('Sign in with Google Workspace')),
    const SizedBox(height:16),Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFF392B35),border:Border.all(color:const Color(0xFF71414B)),borderRadius:BorderRadius.circular(10)),child:const Row(children:[Icon(Icons.lock_outline,color:Color(0xFFFF8585)),SizedBox(width:9),Expanded(child:Text('Restricted access · Authorized personnel only. Access attempts are securely logged.',style:TextStyle(color:Color(0xFFE5A0A0),fontSize:12)))])),
    if(message.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Text(message,style:const TextStyle(color:Color(0xFFFFA0A0))))
- ]);
+ ]));
  Widget _adminOperationsArt()=>Container(height:270,padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:const Color(0xFF121D30),borderRadius:BorderRadius.circular(22),border:Border.all(color:const Color(0xFF293A55))),child:Stack(children:[
    Positioned.fill(child:CustomPaint(painter:_AdminGridPainter())),
    Align(alignment:Alignment.center,child:Icon(Icons.route_rounded,size:150,color:const Color(0xFF8294FF).withOpacity(.35))),
