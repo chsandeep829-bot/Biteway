@@ -73,10 +73,10 @@ function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
 // queued and are retried whenever a rider sends a fresh location or completes a job.
 async function autoAssignReadyOrders(db: D1Database, assignedBy: string) {
   const [orders, partners] = await Promise.all([
-    db.prepare(`SELECT o.id, rl.latitude AS pickupLatitude, rl.longitude AS pickupLongitude
+    db.prepare(`SELECT o.id,
+        (SELECT rl.latitude FROM restaurant_locations rl WHERE rl.restaurant_id=o.restaurant_id AND rl.is_active=1 AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL ORDER BY rl.created_at DESC LIMIT 1) AS pickupLatitude,
+        (SELECT rl.longitude FROM restaurant_locations rl WHERE rl.restaurant_id=o.restaurant_id AND rl.is_active=1 AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL ORDER BY rl.created_at DESC LIMIT 1) AS pickupLongitude
       FROM orders o
-      JOIN restaurants r ON r.id=o.restaurant_id
-      JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1
       WHERE o.status='ready_for_pickup'
         AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.order_id=o.id)
       ORDER BY o.created_at ASC LIMIT 50`).all<any>(),
