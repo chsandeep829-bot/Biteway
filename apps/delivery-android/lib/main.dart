@@ -109,21 +109,34 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
 Widget _buildTabPage(int index) {
  switch(index) {
  case 1: return ListView(padding:const EdgeInsets.all(18),children:[
-  const Text('Earnings',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
-  const Card(child:Padding(padding:EdgeInsets.all(20),child:Column(children:[Icon(Icons.account_balance_wallet_outlined,size:46),SizedBox(height:10),Text('Payout tracking is not enabled yet',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),SizedBox(height:6),Text('Biteway currently tracks delivery status and COD orders. Partner payout rules must be configured before showing earnings.',textAlign:TextAlign.center)]))),
+  const Text('Your deliveries',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  for(final j in jobs.where((x)=>x['status']!='delivered'&&x['status']!='cancelled'))
+   Card(color:const Color(0xFF202B3A),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text('Order #${j['orderNumber']} · ${j['status']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+    Text('Pickup: ${j['pickupAddress']}, ${j['pickupCity']}'),
+    Text('Drop: ${j['dropAddress']}, ${j['dropCity']}'),
+    if(j['pickupLatitude']!=null&&j['pickupLongitude']!=null&&j['dropLatitude']!=null&&j['dropLongitude']!=null)
+     BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${j['pickupLatitude']}'),longitude:double.parse('${j['pickupLongitude']}'),color:'#11A6A0',label:'Pickup'),BitewayMapPoint(latitude:double.parse('${j['dropLatitude']}'),longitude:double.parse('${j['dropLongitude']}'),color:'#FFB52E',label:'Dropoff')]),
+    Wrap(spacing:8,children:[
+     OutlinedButton.icon(onPressed:()=>run(()=>openNavigation(j)),icon:const Icon(Icons.navigation),label:const Text('Navigate')),
+     if(j['status']=='assigned')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'accepted')),child:const Text('Accept')),
+     if(j['status']=='accepted')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'picked_up')),child:const Text('Picked up')),
+     if(j['status']=='picked_up')FilledButton(onPressed:()=>run(()=>updateJob(j['id'],'delivered')),child:const Text('Delivered')),
+    ]),
+   ]))),
+  if(jobs.where((x)=>x['status']!='delivered'&&x['status']!='cancelled').isEmpty)
+   const Padding(padding:EdgeInsets.all(20),child:Text('No active deliveries assigned right now.')),
  ]);
  case 2: return ListView(padding:const EdgeInsets.all(18),children:[
-  const Text('Delivery map',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
-  if(jobs.isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('Assigned delivery map pins will appear here.')),
-  for(final j in jobs) if(j['pickupLatitude']!=null&&j['pickupLongitude']!=null&&j['dropLatitude']!=null&&j['dropLongitude']!=null) Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-   Text('Order #${j['orderNumber']} · ${j['status']}'),
-   BitewayTrackingMap(height:250,points:[BitewayMapPoint(latitude:double.parse('${j['pickupLatitude']}'),longitude:double.parse('${j['pickupLongitude']}'),color:'#11A6A0',label:'Pickup'),BitewayMapPoint(latitude:double.parse('${j['dropLatitude']}'),longitude:double.parse('${j['dropLongitude']}'),color:'#FFB52E',label:'Customer'),if(j['deliveryLatitude']!=null&&j['deliveryLongitude']!=null)BitewayMapPoint(latitude:double.parse('${j['deliveryLatitude']}'),longitude:double.parse('${j['deliveryLongitude']}'),color:'#FF5B45',label:'Your location')]),
-   OutlinedButton.icon(onPressed:()=>run(()=>openNavigation(j)),icon:const Icon(Icons.navigation),label:const Text('Navigate')),
-  ]))),
+  const PremiumHero(accent:Color(0xFFFFB52E),icon:Icons.account_balance_wallet_rounded,title:'Delivery earnings',subtitle:'Transparent partner payout summary.'),
+  const Card(child:Padding(padding:EdgeInsets.all(20),child:Column(children:[Icon(Icons.payments_outlined,size:46),SizedBox(height:10),Text('Payout tracking is not enabled yet',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),SizedBox(height:6),Text('Biteway currently tracks delivery status and COD orders. Base pay, distance pay, bonuses, tips and payout history will appear here after settlement rules are configured. No estimated earnings are displayed.',textAlign:TextAlign.center)]))),
  ]);
  case 3: return ListView(padding:const EdgeInsets.all(18),children:[
-  const PremiumHero(accent:Color(0xFFFFB52E),icon:Icons.local_offer_rounded,title:'Partner bonuses',subtitle:'Extra campaigns and incentives.'),
-  const Card(child:Padding(padding:EdgeInsets.all(22),child:Column(children:[Icon(Icons.stars_outlined,size:46),SizedBox(height:10),Text('No active bonus campaigns',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),SizedBox(height:6),Text('Biteway bonus campaigns will appear here after payout and incentive rules are configured.',textAlign:TextAlign.center)]))),
+  const Text('Delivery history',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  for(final j in jobs.where((x)=>x['status']=='delivered'||x['status']=='cancelled'))
+   Card(child:ListTile(leading:Icon(j['status']=='delivered'?Icons.check_circle:Icons.cancel_outlined),title:Text('Order #${j['orderNumber']}'),subtitle:Text('${j['status']} · ${j['dropCity']??''}'))),
+  if(jobs.where((x)=>x['status']=='delivered'||x['status']=='cancelled').isEmpty)
+   const Padding(padding:EdgeInsets.all(20),child:Text('Completed deliveries will appear here.')),
  ]);
  default: return ListView(padding:const EdgeInsets.all(18),children:[
   const Text('Delivery profile',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
@@ -166,5 +179,5 @@ Widget _buildTabPage(int index) {
  ])))
  ],
  ]),_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
- bottomNavigationBar:(token != null && verified)?BitewayBottomNavigation(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),items:const [BitewayNavigationItem(icon:Icons.delivery_dining,label:'Jobs'),BitewayNavigationItem(icon:Icons.payments,label:'Earnings'),BitewayNavigationItem(icon:Icons.map,label:'Map'),BitewayNavigationItem(icon:Icons.local_offer,label:'Offers'),BitewayNavigationItem(icon:Icons.person,label:'Profile')]) : null);
+ bottomNavigationBar:(token != null && verified)?BitewayBottomNavigation(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),items:const [BitewayNavigationItem(icon:Icons.home,label:'Home'),BitewayNavigationItem(icon:Icons.local_shipping,label:'Deliveries'),BitewayNavigationItem(icon:Icons.account_balance_wallet,label:'Earnings'),BitewayNavigationItem(icon:Icons.history,label:'History'),BitewayNavigationItem(icon:Icons.person,label:'Profile')]) : null);
 }
