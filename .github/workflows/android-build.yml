@@ -74,6 +74,27 @@ jobs:
               source, n2 = re.subn(r'applicationId\s+[\'\"][^\'\"]+[\'\"]', f'applicationId "{app_id}"', source, count=1)
           if n1 != 1 or n2 != 1: raise SystemExit(f'Could not set package ID {app_id}')
           gradle.write_text(source)
+
+          # flutter create derives MainActivity's Kotlin package from the folder name
+          # (e.g. customer_android), while Gradle uses the Firebase application ID.
+          # Align the actual launcher Activity package with the final application ID.
+          kotlin_root = pathlib.Path('android/app/src/main/kotlin')
+          activities = list(kotlin_root.rglob('MainActivity.kt')) if kotlin_root.exists() else []
+          if len(activities) != 1:
+              raise SystemExit(f'Expected exactly one generated MainActivity.kt, found {len(activities)}')
+          activity = activities[0]
+          activity_source = activity.read_text()
+          package_line = f'package {app_id}'
+          if re.search(r'^package\\s+[^\\n]+', activity_source, flags=re.M):
+              activity_source = re.sub(r'^package\\s+[^\\n]+', package_line, activity_source, count=1, flags=re.M)
+          else:
+              activity_source = package_line + '\\n\\n' + activity_source
+          target = kotlin_root / pathlib.Path(*app_id.split('.')) / 'MainActivity.kt'
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(activity_source)
+          if activity != target:
+              activity.unlink()
+          print('Aligned MainActivity package with application ID: '+app_id)
           print('Configured Firebase plugin and package ID: '+app_id)
           PY
       - name: Generate distinct Biteway launcher icon
