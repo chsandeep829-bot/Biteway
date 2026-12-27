@@ -121,6 +121,7 @@ ops.patch('/restaurants/:id/menu/items/:itemId', async (c) => {
   let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const price=b.pricePaise===undefined?null:Number(b.pricePaise);
   if(price!==null && (!Number.isSafeInteger(price)||price<100)) return fail(c,400,'Invalid price.');
+  if(b.isAvailable!==undefined && typeof b.isAvailable!=='boolean') return fail(c,400,'Availability must be true or false.');
   const r=await c.env.BITEWAY_DB.prepare('UPDATE menu_items SET price_paise=COALESCE(?,price_paise),is_available=COALESCE(?,is_available),updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE id=? AND restaurant_id=?')
     .bind(price,b.isAvailable===undefined?null:(b.isAvailable?1:0),itemId,id).run();
   if(!r.meta.changes) return fail(c,404,'Menu item not found.');
