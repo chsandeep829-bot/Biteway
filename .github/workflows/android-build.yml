@@ -139,7 +139,7 @@ jobs:
               if f"  {name}:" not in source:
                   source = source.replace(
                       "dev_dependencies:",
-                      f"  {name}:\\n    path: {local_path}\\ndev_dependencies:",
+                      f"  {name}:\n    path: {local_path}\ndev_dependencies:",
                       1,
                   )
           path.write_text(source)
