@@ -286,15 +286,29 @@ class _BitewayTrackingMapState extends State<BitewayTrackingMap> {
 
   Future<void> _drawPoints() async {
     final controller = _controller;
-    if (controller == null || widget.points.isEmpty) return;
-    await controller.clearCircles();
-    await controller.addCircles(widget.points.map((p) => CircleOptions(
-      geometry: LatLng(p.latitude, p.longitude),
-      circleRadius: 9,
-      circleColor: p.color,
-      circleStrokeColor: '#FFFFFF',
-      circleStrokeWidth: 2,
-    )).toList());
+    if (controller == null) return;
+    try {
+      await controller.clearCircles();
+      if (widget.points.isEmpty) return;
+      await controller.addCircles(widget.points.map((p) => CircleOptions(
+        geometry: LatLng(p.latitude, p.longitude),
+        circleRadius: 9,
+        circleColor: p.color,
+        circleStrokeColor: '#FFFFFF',
+        circleStrokeWidth: 2,
+      )).toList());
+      await controller.animateCamera(CameraUpdate.newLatLngZoom(_center, _zoom));
+    } catch (_) {
+      // The map may still be loading; onStyleLoadedCallback retries.
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant BitewayTrackingMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _drawPoints();
+    });
   }
 
   @override
