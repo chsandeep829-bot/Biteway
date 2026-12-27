@@ -56,7 +56,7 @@ jobs:
           fi
           export BITEWAY_APPLICATION_ID='${{ matrix.app.application_id }}'
           python3 - <<'PY'
-          import pathlib, re, os
+          import pathlib, re, os, json
           app_id = os.environ['BITEWAY_APPLICATION_ID']
           settings_kts = pathlib.Path('android/settings.gradle.kts')
           settings_groovy = pathlib.Path('android/settings.gradle')
@@ -89,6 +89,15 @@ jobs:
               source, n1 = re.subn(r'namespace\s+[\'\"][^\'\"]+[\'\"]', f'namespace "{app_id}"', source, count=1)
               source, n2 = re.subn(r'applicationId\s+[\'\"][^\'\"]+[\'\"]', f'applicationId "{app_id}"', source, count=1)
           if n1 != 1 or n2 != 1: raise SystemExit(f'Could not set package ID {app_id}')
+          if app_kts.exists():
+              source, min_count = re.subn(r'minSdk\\s*=\\s*flutter\\.minSdkVersion', 'minSdk = 26', source, count=1)
+          else:
+              source, min_count = re.subn(r'minSdkVersion\\s+flutter\\.minSdkVersion', 'minSdkVersion 26', source, count=1)
+          if min_count != 1: raise SystemExit('Could not enforce minSdk 26')
+          firebase = json.loads(pathlib.Path('android/app/google-services.json').read_text())
+          firebase_ids = [c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in firebase.get('client', [])]
+          if app_id not in firebase_ids:
+              raise SystemExit(f'Firebase package mismatch: expected {app_id}, found {firebase_ids}')
           gradle.write_text(source)
 
           # flutter create derives MainActivity's Kotlin package from the folder name
