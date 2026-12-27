@@ -91,6 +91,17 @@ ops.get('/restaurants/mine', async (c) => {
     .bind(a.id).all();
   return c.json({items:r.results||[]});
 });
+ops.get('/restaurants/:id/menu', async (c) => {
+  const a=c.get('actor'), id=c.req.param('id');
+  const owned=await c.env.BITEWAY_DB.prepare('SELECT id FROM restaurants WHERE id=? AND owner_user_id=?').bind(id,a.id).first();
+  if(!owned) return fail(c,403,'Restaurant ownership required.');
+  const [categories,items]=await Promise.all([
+    c.env.BITEWAY_DB.prepare('SELECT id,name,sort_order AS sortOrder FROM menu_categories WHERE restaurant_id=? ORDER BY sort_order,name').bind(id).all<any>(),
+    c.env.BITEWAY_DB.prepare('SELECT id,category_id AS categoryId,name,description,price_paise AS pricePaise,is_vegetarian AS isVegetarian,is_available AS isAvailable,image_url AS imageUrl FROM menu_items WHERE restaurant_id=? ORDER BY created_at DESC').bind(id).all<any>(),
+  ]);
+  const rows=(items.results||[]).map((item:any)=>({...item,isVegetarian:Boolean(item.isVegetarian),isAvailable:Boolean(item.isAvailable)}));
+  return c.json({categories:(categories.results||[]).map((category:any)=>({...category,items:rows.filter((item:any)=>item.categoryId===category.id)})),uncategorized:rows.filter((item:any)=>!item.categoryId)});
+});
 ops.post('/restaurants/:id/menu/categories', async (c) => {
   const a=c.get('actor'); const id=c.req.param('id');
   const owned=await c.env.BITEWAY_DB.prepare("SELECT id FROM restaurants WHERE id=? AND owner_user_id=? AND status='approved'").bind(id,a.id).first();
