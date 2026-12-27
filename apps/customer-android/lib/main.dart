@@ -7,6 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'location_picker.dart';
+import 'package:biteway_shared_widgets/biteway_shared_widgets.dart';
 
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
@@ -369,5 +370,5 @@ Widget _buildTabPage(int index) {
         if(token!=null)...[const SizedBox(height:16),const Text('Your orders',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),for(final o in orders)...[ListTile(title:Text('Order #${o['orderNumber']}'),subtitle:Text(o['status']),trailing:Text('₹${((o['totalPaise']??0)/100).toStringAsFixed(2)}')),if(o['status']=='placed')Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:loading?null:()async{setState(()=>loading=true);try{await cancelOrder(o['id']);}catch(e){if(mounted)setState(()=>notice=e.toString());}finally{if(mounted)setState(()=>loading=false);}},icon:const Icon(Icons.cancel_outlined),label:const Text('Cancel order'))),if(o['deliveryLatitude']!=null&&o['deliveryLongitude']!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:BitewayTrackingMap(height:190,points:[BitewayMapPoint(latitude:double.parse('${o['deliveryLatitude']}'),longitude:double.parse('${o['deliveryLongitude']}'),color:'#FF5B45',label:'Delivery partner'),if(o['restaurantLatitude']!=null&&o['restaurantLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['restaurantLatitude']}'),longitude:double.parse('${o['restaurantLongitude']}'),color:'#11A6A0',label:'Restaurant'),if(o['customerLatitude']!=null&&o['customerLongitude']!=null)BitewayMapPoint(latitude:double.parse('${o['customerLatitude']}'),longitude:double.parse('${o['customerLongitude']}'),color:'#FFB52E',label:'Delivery address')]))]]
       ])
   ,_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
- bottomNavigationBar:(verified || guestMode)?NavigationBar(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),destinations:[NavigationDestination(icon:Icon(Icons.home),label:'Home'),NavigationDestination(icon:Icon(Icons.search),label:'Search'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'Orders'),NavigationDestination(icon:Icon(Icons.local_offer),label:'Offers'),NavigationDestination(icon:Icon(Icons.person),label:'Profile')]) : null);
+ bottomNavigationBar:(verified || guestMode)?BitewayBottomNavigation(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),items:const [BitewayNavigationItem(icon:Icons.home,label:'Home'),BitewayNavigationItem(icon:Icons.search,label:'Search'),BitewayNavigationItem(icon:Icons.receipt_long,label:'Orders'),BitewayNavigationItem(icon:Icons.local_offer,label:'Offers'),BitewayNavigationItem(icon:Icons.person,label:'Profile')]) : null);
 }
