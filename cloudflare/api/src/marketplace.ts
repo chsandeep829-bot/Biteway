@@ -233,6 +233,57 @@ ops.post('/delivery/jobs/:orderId/status', async (c) => {
 });
 
 // Admin endpoints are role-gated; never expose a public "make me admin" route.
+ops.get('/admin/offers', async (c) => {
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
+  const r=await c.env.BITEWAY_DB.prepare(
+    `SELECT o.id,o.code,o.title,o.description,o.discount_type AS discountType,
+      o.discount_value AS discountValue,o.min_subtotal_paise AS minSubtotalPaise,
+      o.max_discount_paise AS maxDiscountPaise,o.restaurant_id AS restaurantId,
+      o.max_uses AS maxUses,o.per_user_limit AS perUserLimit,o.starts_at AS startsAt,
+      o.ends_at AS endsAt,o.is_active AS isActive,
+      (SELECT COUNT(*) FROM offer_redemptions x WHERE x.offer_id=o.id) AS usedCount
+     FROM offers o ORDER BY o.created_at DESC LIMIT 200`,
+  ).all<any>();
+  return c.json({items:(r.results||[]).map((x:any)=>({...x,isActive:Boolean(x.isActive)}))});
+});
+ops.post('/admin/offers', async (c) => {
+  const a=c.get('actor'); if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
+  let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
+  const code=str(b.code,32).toUpperCase().replace(/\s+/g,'');
+  const title=str(b.title,100),description=str(b.description,300);
+  const discountType=b.discountType==='percent'?'percent':b.discountType==='fixed'?'fixed':null;
+  const discountValue=Number(b.discountValue),minSubtotalPaise=Number(b.minSubtotalPaise??0);
+  const maxDiscountPaise=b.maxDiscountPaise==null||b.maxDiscountPaise===''?null:Number(b.maxDiscountPaise);
+  const maxUses=b.maxUses==null||b.maxUses===''?null:Number(b.maxUses);
+  const perUserLimit=Number(b.perUserLimit??1);
+  const restaurantId=str(b.restaurantId,128)||null;
+  const startsAt=str(b.startsAt,40)||null,endsAt=str(b.endsAt,40)||null;
+  if(!/^[A-Z0-9_-]{3,32}$/.test(code)||!title||!discountType||!Number.isSafeInteger(discountValue)||discountValue<=0||
+    (discountType==='percent'&&discountValue>90)||(discountType==='fixed'&&discountValue>10000000)||
+    !Number.isSafeInteger(minSubtotalPaise)||minSubtotalPaise<0||
+    (maxDiscountPaise!==null&&(!Number.isSafeInteger(maxDiscountPaise)||maxDiscountPaise<1))||
+    (maxUses!==null&&(!Number.isSafeInteger(maxUses)||maxUses<1))||
+    !Number.isSafeInteger(perUserLimit)||perUserLimit<1||perUserLimit>100||
+    (startsAt!==null&&!Number.isFinite(Date.parse(startsAt)))||(endsAt!==null&&!Number.isFinite(Date.parse(endsAt)))||
+    (startsAt&&endsAt&&Date.parse(startsAt)>=Date.parse(endsAt))) return fail(c,400,'Check the offer code, discount, limits and schedule.');
+  if(restaurantId&&!await c.env.BITEWAY_DB.prepare("SELECT id FROM restaurants WHERE id=? AND status='approved'").bind(restaurantId).first()) return fail(c,400,'Choose an approved restaurant or leave the restaurant field empty for all restaurants.');
+  const id=crypto.randomUUID();
+  try{
+    await c.env.BITEWAY_DB.prepare(
+      'INSERT INTO offers (id,code,title,description,discount_type,discount_value,min_subtotal_paise,max_discount_paise,restaurant_id,max_uses,per_user_limit,starts_at,ends_at,is_active,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)'
+    ).bind(id,code,title,description||null,discountType,discountValue,minSubtotalPaise,maxDiscountPaise,restaurantId,maxUses,perUserLimit,startsAt,endsAt,a.id).run();
+  }catch{return fail(c,409,'That offer code already exists. Choose another code.');}
+  return c.json({created:true,id,code},201);
+});
+ops.patch('/admin/offers/:id', async (c) => {
+  if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
+  let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
+  if(typeof b.isActive!=='boolean') return fail(c,400,'isActive must be true or false.');
+  const r=await c.env.BITEWAY_DB.prepare('UPDATE offers SET is_active=? WHERE id=?').bind(b.isActive?1:0,c.req.param('id')).run();
+  if(!r.meta.changes) return fail(c,404,'Offer not found.');
+  return c.json({updated:true,isActive:b.isActive});
+});
+
 ops.get('/admin/overview', async (c) => {
   if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const db=c.env.BITEWAY_DB;
