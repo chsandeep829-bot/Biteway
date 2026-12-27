@@ -56,7 +56,7 @@ class PartnerHome extends StatefulWidget{const PartnerHome({super.key});@overrid
 class _PartnerHomeState extends State<PartnerHome>{
  static const base='https://restaurant.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',store=FlutterSecureStorage();
  String? token,restaurantId;bool verified=false;String message='';bool busy=false,showPassword=false;List restaurants=[],orders=[];
- double? restaurantLatitude,restaurantLongitude;
+ double? restaurantLatitude,restaurantLongitude;bool _locationPromptShown=false;
  TextEditingController locality=TextEditingController();
  final email=TextEditingController(),password=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),address=TextEditingController(),city=TextEditingController(),pin=TextEditingController(),fssai=TextEditingController(),category=TextEditingController(),item=TextEditingController(),price=TextEditingController(),categoryId=TextEditingController();
  Future<Map<String,dynamic>> request(String path,{String method='GET',Map<String,dynamic>? body,bool ops=true})async{final headers={'Content-Type':'application/json','Authorization':'Bearer $token'};final uri=Uri.parse(base+(ops?'/ops':'')+path);final r=await(method=='GET'?http.get(uri,headers:headers):http.post(uri,headers:headers,body:jsonEncode(body??{}))).timeout(const Duration(seconds:25));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
@@ -73,7 +73,7 @@ class _PartnerHomeState extends State<PartnerHome>{
   await store.write(key: 'bw_partner_token', value: token);
   await refresh();
  }
- Future<void> refresh()async{final r=await request('/restaurants/mine');verified=true;restaurants=r['items']??[];final a=restaurants.where((x)=>x['status']=='approved');restaurantId=a.isEmpty?null:a.first['id'];if(restaurantId!=null){final o=await request('/restaurants/$restaurantId/orders');orders=o['items']??[];}if(mounted)setState((){});}
+ Future<void> refresh()async{final r=await request('/restaurants/mine');verified=true;restaurants=r['items']??[];final a=restaurants.where((x)=>x['status']=='approved');restaurantId=a.isEmpty?null:a.first['id'];if(restaurantId!=null){final o=await request('/restaurants/$restaurantId/orders');orders=o['items']??[];}if(restaurants.isEmpty&&!_locationPromptShown&&mounted){_locationPromptShown=true;Future.delayed(const Duration(milliseconds:650),(){if(mounted&&verified&&restaurants.isEmpty)chooseRestaurantLocation();});}if(mounted)setState((){});}
  Future<void> restore() async {
   try {
     token=await store.read(key:'bw_partner_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_partner_token');}}if(mounted)setState((){});
