@@ -202,19 +202,34 @@ ops.get('/delivery/jobs', async (c) => {
   return c.json({items:r.results||[]});
 });
 ops.post('/delivery/jobs/:orderId/status', async (c) => {
-  const a=c.get('actor'), orderId=c.req.param('orderId');let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
+  const a=c.get('actor'), orderId=c.req.param('orderId');
+  let b:any;try{b=await c.req.json();}catch{return fail(c,400,'Invalid JSON.');}
   const next=str(b.status,24);
-  const x=await c.env.BITEWAY_DB.prepare('SELECT x.status AS assignmentStatus,o.status AS orderStatus FROM order_assignments x JOIN orders o ON o.id=x.order_id WHERE x.order_id=? AND x.delivery_partner_id=?').bind(orderId,a.id).first();
+  const x=await c.env.BITEWAY_DB.prepare('SELECT x.status AS assignmentStatus,o.status AS orderStatus FROM order_assignments x JOIN orders o ON o.id=x.order_id WHERE x.order_id=? AND x.delivery_partner_id=?').bind(orderId,a.id).first<any>();
   if(!x) return fail(c,404,'Assigned delivery not found.');
   const map:Record<string,{from:string,to:string}>={accepted:{from:'assigned',to:'accepted'},picked_up:{from:'accepted',to:'picked_up'},delivered:{from:'picked_up',to:'delivered'}};
-  if(!map[next] || x.assignmentStatus!==map[next].from) return fail(c,409,'Delivery status transition is not allowed.');
-  const orderStatus=next==='picked_up'?'picked_up':next==='delivered'?'delivered':x.orderStatus;
-  const changed=await c.env.BITEWAY_DB.prepare("UPDATE order_assignments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id=? AND delivery_partner_id=? AND status=?")
-    .bind(map[next].to,orderId,a.id,map[next].from).run();
-  if(!changed.meta.changes) return fail(c,409,'This delivery was already updated. Refresh your jobs.');
-  await c.env.BITEWAY_DB.prepare("UPDATE orders SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(orderStatus,orderId).run();
+  const transition=map[next];
+  if(!transition || x.assignmentStatus!==transition.from) return fail(c,409,'Delivery status transition is not allowed.');
+  if(next==='picked_up' && x.orderStatus!=='ready_for_pickup') return fail(c,409,'The restaurant must mark this order ready before pickup.');
+  if(next==='delivered' && x.orderStatus!=='picked_up') return fail(c,409,'Mark the order as picked up before completing delivery.');
+  const expectedOrderStatus=next==='picked_up'?'ready_for_pickup':next==='delivered'?'picked_up':null;
+  let changed;
+  if(expectedOrderStatus){
+    const results=await c.env.BITEWAY_DB.batch([
+      c.env.BITEWAY_DB.prepare("UPDATE order_assignments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id=? AND delivery_partner_id=? AND status=? AND EXISTS (SELECT 1 FROM orders WHERE id=? AND status=?)")
+        .bind(transition.to,orderId,a.id,transition.from,orderId,expectedOrderStatus),
+      c.env.BITEWAY_DB.prepare("UPDATE orders SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status=? AND EXISTS (SELECT 1 FROM order_assignments WHERE order_id=? AND delivery_partner_id=? AND status=?)")
+        .bind(next==='picked_up'?'picked_up':'delivered',orderId,expectedOrderStatus,orderId,a.id,transition.to),
+    ]);
+    changed=results[0];
+    if(!changed.meta.changes || !results[1].meta.changes) return fail(c,409,'This delivery was already updated or the order state changed. Refresh your jobs.');
+  }else{
+    changed=await c.env.BITEWAY_DB.prepare("UPDATE order_assignments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id=? AND delivery_partner_id=? AND status=?")
+      .bind(transition.to,orderId,a.id,transition.from).run();
+    if(!changed.meta.changes) return fail(c,409,'This delivery was already updated. Refresh your jobs.');
+  }
   await event(c.env.BITEWAY_DB,orderId,a.id,next);
-  return c.json({updated:true,status:orderStatus});
+  return c.json({updated:true,status:next==='accepted'?x.orderStatus:next});
 });
 
 // Admin endpoints are role-gated; never expose a public "make me admin" route.
