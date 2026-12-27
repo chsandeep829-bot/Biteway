@@ -408,8 +408,7 @@ ops.get('/admin/map', async (c) => {
   if(!requireAdmin(c)) return fail(c,403,'Admin access required.');
   const db=c.env.BITEWAY_DB;
   const [partners,restaurants,orders]=await Promise.all([
-    db.prepare("SELECT d.user_id AS userId,d.full_name AS fullName,d.latitude,d.longitude,d.location_updated_at AS locationUpdatedAt FROM delivery_profiles d WHERE d.status='approved' AND d.is_online=1 AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
-        AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))").all(),
+    db.prepare("SELECT d.user_id AS userId,d.full_name AS fullName,d.latitude,d.longitude,d.location_updated_at AS locationUpdatedAt FROM delivery_profiles d WHERE d.status='approved' AND d.is_online=1 AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')").all(),
     db.prepare("SELECT r.id,r.name,rl.latitude,rl.longitude,rl.city FROM restaurants r JOIN restaurant_locations rl ON rl.restaurant_id=r.id AND rl.is_active=1 WHERE r.status='approved' AND rl.latitude IS NOT NULL AND rl.longitude IS NOT NULL").all(),
     db.prepare("SELECT o.id,o.order_number AS orderNumber,o.status,ca.latitude AS dropLatitude,ca.longitude AS dropLongitude,rl.latitude AS pickupLatitude,rl.longitude AS pickupLongitude FROM orders o JOIN customer_addresses ca ON ca.id=o.delivery_address_id JOIN restaurant_locations rl ON rl.restaurant_id=o.restaurant_id AND rl.is_active=1 WHERE o.status IN ('placed','accepted','preparing','ready_for_pickup','picked_up')").all(),
   ]);
@@ -428,7 +427,8 @@ ops.post('/admin/orders/:orderId/assign', async (c) => {
   const orderId=c.req.param('orderId');
   try {
     const inserted=await c.env.BITEWAY_DB.prepare(
-      "INSERT INTO order_assignments (id,order_id,delivery_partner_id,assigned_by,status) SELECT ?,o.id,d.user_id,?,'assigned' FROM orders o JOIN delivery_profiles d ON d.user_id=? WHERE o.id=? AND o.status='ready_for_pickup' AND d.status='approved' AND d.is_online=1 AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')"
+      "INSERT INTO order_assignments (id,order_id,delivery_partner_id,assigned_by,status) SELECT ?,o.id,d.user_id,?,'assigned' FROM orders o JOIN delivery_profiles d ON d.user_id=? WHERE o.id=? AND o.status='ready_for_pickup' AND d.status='approved' AND d.is_online=1 AND d.latitude IS NOT NULL AND d.longitude IS NOT NULL AND d.location_updated_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 minutes')
+        AND NOT EXISTS (SELECT 1 FROM order_assignments x WHERE x.delivery_partner_id=d.user_id AND x.status IN ('assigned','accepted','picked_up'))"
     ).bind(crypto.randomUUID(),a.id,partnerId,orderId).run();
     if(!inserted.meta.changes) return fail(c,409,'Order must be ready for pickup and the selected partner must be approved, online and sharing a fresh GPS location.');
   } catch { return fail(c,409,'Order already has a delivery assignment or is no longer available.'); }
