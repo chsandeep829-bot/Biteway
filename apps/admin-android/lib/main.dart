@@ -44,7 +44,8 @@ class PremiumHero extends StatelessWidget {
 
 class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_HomeState();}
 class _HomeState extends State<Home>{
- static const base='https://admin.s-d.us.ci/api/v1/ops',key='AIzaSyCtkO64XulVwFHZpJvhFV2j3yl-mvufkU',store=FlutterSecureStorage();
+ static const base='https://admin.s-d.us.ci/api/v1/ops';
+ static const store=FlutterSecureStorage();
  String? token;String message='';bool busy=false,showPassword=false;Map overview={};List restaurants=[],partners=[],orders=[];
  final email=TextEditingController(),password=TextEditingController(),partnerId=TextEditingController();
  Future<Map<String,dynamic>> api(String path,{String method='GET',Map<String,dynamic>? body})async{final h={'Content-Type':'application/json','Authorization':'Bearer $token'};final u=Uri.parse(base+path);final r=await(method=='GET'?http.get(u,headers:h):http.post(u,headers:h,body:jsonEncode(body??{})));final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Request failed');return d;}
