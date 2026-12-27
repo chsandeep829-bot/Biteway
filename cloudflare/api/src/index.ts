@@ -311,8 +311,8 @@ app.post('/api/v1/addresses', async (c) => {
   const latitude = body.latitude == null ? null : Number(body.latitude);
   const longitude = body.longitude == null ? null : Number(body.longitude);
   if ((latitude === null) !== (longitude === null) || (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) return jsonError(c, 400, 'Location coordinates are invalid.');
-  if (!recipientName || !phone || !addressLine || !city || !state || !/^\d{6}$/.test(postalCode)) {
-    return jsonError(c, 400, 'Provide recipient name, valid phone, address, city, state and a 6-digit Indian PIN code.');
+  if (!recipientName || !phone || !addressLine || !city || !state || !/^\d{6}$/.test(postalCode) || latitude === null || longitude === null) {
+    return jsonError(c, 400, 'Provide recipient name, valid phone, address, city, state, 6-digit PIN code and a confirmed map location.');
   }
 
   const existing = await c.env.BITEWAY_DB.prepare(
