@@ -114,7 +114,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         token=saved;
         signInProvider = await storage.read(key:'biteway_sign_in_provider') ?? 'password';
         try {
-          await request('/auth/me');
+          final account = await request('/auth/me');
+          email = account['user']?['email']?.toString();
           verified=true;
           await loadAccount();
           await loadRestaurants();
