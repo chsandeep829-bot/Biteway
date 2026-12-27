@@ -207,7 +207,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   int get subtotal => cart.values.fold(0,(s,x)=>s+(x['item']['pricePaise'] as int)*(x['quantity'] as int));
   Future<void> saveAddress() async {
     final d=await request('/addresses',method:'POST',body:{'recipientName':recipient.text,'phone':phone.text,'addressLine':line.text,'locality':locality.text,'city':city.text,'state':state.text,'postalCode':pin.text,'latitude':addressLatitude,'longitude':addressLongitude,'label':'Home','isDefault':true});
-    addresses=[d,...addresses];setState(()=>notice='Delivery address saved.');
+    addresses=[d,...addresses];selectedAddressId=d['id'];setState(()=>notice='Delivery address saved and selected for checkout.');
   }
   Future<void> showAddressSetup() async {
     final location=await BitewayLocationPicker.show(context);
