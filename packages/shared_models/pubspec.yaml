@@ -1,0 +1,9 @@
+name: biteway_shared_models
+description: Shared typed models for the Biteway Android apps.
+publish_to: 'none'
+version: 0.1.0
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
