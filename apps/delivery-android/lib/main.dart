@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geolocator_android/geolocator_android.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'location_picker.dart';
+import 'package:biteway_shared_widgets/biteway_shared_widgets.dart';
 
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
@@ -165,5 +166,5 @@ Widget _buildTabPage(int index) {
  ])))
  ],
  ]),_buildTabPage(1),_buildTabPage(2),_buildTabPage(3),_buildTabPage(4)]),
- bottomNavigationBar:(token != null && verified)?NavigationBar(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),destinations:[NavigationDestination(icon:Icon(Icons.delivery_dining),label:'Jobs'),NavigationDestination(icon:Icon(Icons.payments),label:'Earnings'),NavigationDestination(icon:Icon(Icons.map),label:'Map'),NavigationDestination(icon:Icon(Icons.local_offer),label:'Offers'),NavigationDestination(icon:Icon(Icons.person),label:'Profile')]) : null);
+ bottomNavigationBar:(token != null && verified)?BitewayBottomNavigation(selectedIndex:selectedTab,onDestinationSelected:(i)=>setState(()=>selectedTab=i),items:const [BitewayNavigationItem(icon:Icons.delivery_dining,label:'Jobs'),BitewayNavigationItem(icon:Icons.payments,label:'Earnings'),BitewayNavigationItem(icon:Icons.map,label:'Map'),BitewayNavigationItem(icon:Icons.local_offer,label:'Offers'),BitewayNavigationItem(icon:Icons.person,label:'Profile')]) : null);
 }
