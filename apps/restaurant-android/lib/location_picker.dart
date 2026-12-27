@@ -155,7 +155,7 @@ class _BitewayLocationPickerState extends State<BitewayLocationPicker> {
 
   void _confirm() {
     if (_address.text.trim().isEmpty || _city.text.trim().isEmpty ||
-        _state.text.trim().isEmpty || !RegExp(r'^\d{6}).hasMatch(_postal.text.trim())) {
+        _state.text.trim().isEmpty || !RegExp(r'^\d{6}$').hasMatch(_postal.text.trim())) {
       setState(() => _message = 'Enter street/area, city, state and a valid 6-digit PIN code.');
       return;
     }
