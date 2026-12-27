@@ -5,9 +5,17 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+bool bitewayFirebaseReady = false;
+String? bitewayFirebaseStartupError;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  try {
+    await Firebase.initializeApp();
+    bitewayFirebaseReady = true;
+  } catch (error) {
+    bitewayFirebaseStartupError = error.toString();
+  }
   runApp(const PartnerApp());
 }
 class PartnerApp extends StatelessWidget{const PartnerApp({super.key});@override Widget build(BuildContext c)=>MaterialApp(title:'Biteway Partner',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:const Color(0xFF101C21),useMaterial3:true,splashFactory:InkRipple.splashFactory,splashColor:Color(0xFF11A6A0).withOpacity(.24),highlightColor:Color(0xFF11A6A0).withOpacity(.10)).copyWith(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF11A6A0),brightness:Brightness.dark)),home:const PartnerHome());}
@@ -61,7 +69,14 @@ class _PartnerHomeState extends State<PartnerHome>{
   await refresh();
  }
  Future<void> refresh()async{final r=await request('/restaurants/mine');verified=true;restaurants=r['items']??[];final a=restaurants.where((x)=>x['status']=='approved');restaurantId=a.isEmpty?null:a.first['id'];if(restaurantId!=null){final o=await request('/restaurants/$restaurantId/orders');orders=o['items']??[];}if(mounted)setState((){});}
- Future<void> restore()async{token=await store.read(key:'bw_partner_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_partner_token');}}if(mounted)setState((){});}
+ Future<void> restore() async {
+  try {
+    token=await store.read(key:'bw_partner_token');if(token!=null){try{await refresh();}catch(_){token=null;await store.delete(key:'bw_partner_token');}}if(mounted)setState((){});
+  } catch (error) {
+    if (mounted) setState(() => message = 'Startup recovery: $error');
+  }
+  if (mounted) setState(() {});
+}
  @override void initState(){super.initState();restore();}
  Future<void> run(Future<void> Function() f)async{setState(()=>busy=true);try{await f();message='Done.';}catch(e){message=e.toString();}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> apply()async{await request('/restaurants/apply',method:'POST',body:{'name':name.text,'phone':phone.text,'email':email.text,'addressLine':address.text,'city':city.text,'state':'Andhra Pradesh','postalCode':pin.text,'fssaiNumber':fssai.text,'cuisineTypes':['Indian']});await refresh();}
