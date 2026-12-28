@@ -128,6 +128,8 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  Future<void> restore() async {
   try {
    rememberLogin=await storage.read(key:'biteway_delivery_remember_login')!='false';
+   final savedSeenJobs=await storage.read(key:'biteway_delivery_seen_job_ids');
+   if(savedSeenJobs!=null&&savedSeenJobs.isNotEmpty)knownJobIds.addAll(savedSeenJobs.split('|').where((id)=>id.isNotEmpty));
    if(!rememberLogin){await storage.delete(key:'biteway_delivery_token');await storage.delete(key:'biteway_delivery_refresh_token');}
    if(rememberLogin){
     token=await storage.read(key:'biteway_delivery_token');
@@ -168,14 +170,15 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   await _saveSession(googleToken,result.user?.refreshToken);
   await refresh();
  }
- Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');profile=p['profile'];await _loadJobs(playAlert:false);if(profile?['isOnline']==true){await _startLocationUpdates();}else{await locationSubscription?.cancel();locationSubscription=null;}if(mounted)setState((){});}
+ Future<void> refresh()async{await request('/auth/me');verified=true;final p=await request('/ops/delivery/me');profile=p['profile'];await _loadJobs(playAlert:true);if(profile?['isOnline']==true){await _startLocationUpdates();}else{await locationSubscription?.cancel();locationSubscription=null;}if(mounted)setState((){});}
  Future<void> _loadJobs({bool playAlert=true})async{
   final response=await request('/ops/delivery/jobs');
   final items=List<Map<String,dynamic>>.from((response['items']??[]).map((x)=>Map<String,dynamic>.from(x as Map)));
   final currentAssigned=items.where((x)=>x['status']=='assigned').map((x)=>'${x['id']}').toSet();
-  final newOffers=jobsLoadedOnce?currentAssigned.difference(knownJobIds):<String>{};
+  final newOffers=currentAssigned.difference(knownJobIds);
   jobs=items;
   knownJobIds..clear()..addAll(items.map((x)=>'${x['id']}'));
+  await storage.write(key:'biteway_delivery_seen_job_ids',value:knownJobIds.join('|'));
   if(playAlert&&newOffers.isNotEmpty){
    unawaited(_playNewDeliveryOfferAlert(newOffers.length));
    if(mounted)setState(()=>notice=''+newOffers.length.toString()+' new delivery offer'+(newOffers.length==1?'':'s')+' received. Accept or reject it.');
