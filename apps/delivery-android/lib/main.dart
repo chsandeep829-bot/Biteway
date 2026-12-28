@@ -81,7 +81,7 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
  int selectedTab=0;
  static const api='https://delivery.s-d.us.ci/api/v1',key='AIzaSyBX1koLbeFhVFzaQZNH4wKh56Pj1bDh9tg',storage=FlutterSecureStorage();
  String? token,email,refreshToken;bool verified=false;String notice='';bool busy=false,showPassword=false,rememberLogin=true;Map? profile;List jobs=[];
- StreamSubscription<Position>? locationSubscription;Timer? jobsTimer;Timer? locationHeartbeatTimer;bool sendingLocation=false;bool jobsLoadedOnce=false;final Set<String> knownJobIds={};
+ StreamSubscription<Position>? locationSubscription;Timer? jobsTimer;Timer? locationHeartbeatTimer;bool sendingLocation=false;final Set<String> knownJobIds={};
  final emailC=TextEditingController(),passwordC=TextEditingController(),name=TextEditingController(),phone=TextEditingController(),vehicleNo=TextEditingController();
  String vehicle='bike';
  Future<void> _saveSession(String? idToken,String? newRefreshToken) async {
@@ -183,7 +183,6 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
    unawaited(_playNewDeliveryOfferAlert(newOffers.length));
    if(mounted)setState(()=>notice=''+newOffers.length.toString()+' new delivery offer'+(newOffers.length==1?'':'s')+' received. Accept or reject it.');
   }
-  jobsLoadedOnce=true;
   if(mounted)setState((){});
  }
  Future<void> _playNewDeliveryOfferAlert(int count) async {
