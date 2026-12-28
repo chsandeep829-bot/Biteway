@@ -51,7 +51,7 @@ jobs:
             grep -q "android.permission.${permission}" android/app/src/main/AndroidManifest.xml || sed -i "/<manifest /a\\    <uses-permission android:name=\\\"android.permission.${permission}\\\" />" android/app/src/main/AndroidManifest.xml
           done
           if [ '${{ matrix.app.name }}' = 'delivery-android' ]; then
-            for permission in FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION; do
+            for permission in FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS; do
               grep -q "android.permission.${permission}" android/app/src/main/AndroidManifest.xml || sed -i "/<manifest /a\\    <uses-permission android:name=\\\"android.permission.${permission}\\\" />" android/app/src/main/AndroidManifest.xml
             done
           fi
