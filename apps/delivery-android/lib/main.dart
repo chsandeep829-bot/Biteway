@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -15,11 +16,23 @@ import 'package:biteway_shared_widgets/shared_widgets.dart';
 
 bool bitewayFirebaseReady = false;
 String? bitewayFirebaseStartupError;
+final FlutterLocalNotificationsPlugin deliveryNotifications = FlutterLocalNotificationsPlugin();
+bool deliveryNotificationsReady = false;
+
+Future<void> initializeDeliveryNotifications() async {
+  const settings = InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher'));
+  await deliveryNotifications.initialize(settings);
+  final android = deliveryNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  await android?.createNotificationChannel(const AndroidNotificationChannel('biteway_delivery_offers_v2','New delivery offers',description:'Audible alerts when a new Biteway delivery is assigned.',importance:Importance.max,playSound:true,enableVibration:true));
+  await android?.requestNotificationsPermission();
+  deliveryNotificationsReady = true;
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Paint the first Flutter frame immediately; Firebase must never block app launch.
   runApp(const BitewayDeliveryApp());
+  unawaited(initializeDeliveryNotifications().catchError((Object _) {}));
   try {
     await Firebase.initializeApp();
     bitewayFirebaseReady = true;
@@ -164,12 +177,22 @@ class _DeliveryHomePageState extends State<DeliveryHomePage>{
   jobs=items;
   knownJobIds..clear()..addAll(items.map((x)=>'${x['id']}'));
   if(playAlert&&newOffers.isNotEmpty){
-   unawaited(SystemSound.play(SystemSoundType.alert));
-   unawaited(HapticFeedback.vibrate());
-   if(mounted)setState(()=>notice='New delivery offer received. Accept or reject it.');
+   unawaited(_playNewDeliveryOfferAlert(newOffers.length));
+   if(mounted)setState(()=>notice=''+newOffers.length.toString()+' new delivery offer'+(newOffers.length==1?'':'s')+' received. Accept or reject it.');
   }
   jobsLoadedOnce=true;
   if(mounted)setState((){});
+ }
+ Future<void> _playNewDeliveryOfferAlert(int count) async {
+  if(deliveryNotificationsReady){
+   try{
+    await deliveryNotifications.show(7201,'New Biteway delivery offer',
+     '$count new order${count==1?'':'s'} assigned. Open Biteway to accept or reject.',
+     const NotificationDetails(android:AndroidNotificationDetails('biteway_delivery_offers_v2','New delivery offers',channelDescription:'Audible alerts when a new Biteway delivery is assigned.',importance:Importance.max,priority:Priority.max,playSound:true,enableVibration:true,ticker:'New delivery offer')));
+   }catch(_){}
+  }
+  for(var i=0;i<3;i++){try{await SystemSound.play(SystemSoundType.alert);}catch(_){} if(i<2)await Future<void>.delayed(const Duration(milliseconds:420));}
+  try{await HapticFeedback.vibrate();}catch(_){}
  }
  int _samePickupCount(Map job){
   final restaurantId=job['restaurantId'];
