@@ -7,7 +7,6 @@ on:
       - "apps/customer-android/**"
       - "apps/restaurant-android/**"
       - "apps/delivery-android/**"
-      - "apps/admin-android/**"
       - "packages/**"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
@@ -26,10 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         app:
-          - {name: customer-android, label: 'Biteway Customer', application_id: 'com.biteway.customer', apk_filename: 'Biteway-Customer.apk'}
-          - {name: restaurant-android, label: 'Biteway Restaurant', application_id: 'com.biteway.restaurant', apk_filename: 'Biteway-Restaurant.apk'}
-          - {name: delivery-android, label: 'Biteway Delivery', application_id: 'com.biteway.delivery', apk_filename: 'Biteway-Delivery.apk'}
-          - {name: admin-android, label: 'Biteway Admin', application_id: 'com.biteway.admin', apk_filename: 'Biteway-Admin.apk'}
+          - {name: customer-android, label: 'Biteway Customer', application_id: 'com.biteway.customer', aab_filename: 'Biteway-Customer.aab'}
+          - {name: restaurant-android, label: 'Biteway Restaurant', application_id: 'com.biteway.restaurant', aab_filename: 'Biteway-Restaurant.aab'}
+          - {name: delivery-android, label: 'Biteway Delivery', application_id: 'com.biteway.delivery', aab_filename: 'Biteway-Delivery.aab'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -306,19 +304,19 @@ jobs:
       - name: Analyze Flutter app
         working-directory: apps/${{ matrix.app.name }}
         run: flutter analyze --no-pub --no-fatal-infos
-      - name: Build signed release APK
+      - name: Build signed release Android App Bundle
         working-directory: apps/${{ matrix.app.name }}
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release
-      - name: Rename release APK
+        run: flutter build appbundle --release
+      - name: Rename release AAB
         working-directory: apps/${{ matrix.app.name }}
-        run: cp build/app/outputs/flutter-apk/app-release.apk "${{ matrix.app.apk_filename }}"
+        run: cp build/app/outputs/bundle/release/app-release.aab "${{ matrix.app.aab_filename }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: biteway-${{ matrix.app.name }}-release-apk
-          path: apps/${{ matrix.app.name }}/${{ matrix.app.apk_filename }}
+          name: biteway-${{ matrix.app.name }}-release-aab
+          path: apps/${{ matrix.app.name }}/${{ matrix.app.aab_filename }}
           if-no-files-found: error
           retention-days: 14
